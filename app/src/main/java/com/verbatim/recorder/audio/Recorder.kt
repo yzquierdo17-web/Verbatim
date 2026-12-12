@@ -1,0 +1,197 @@
+package com.verbatim.recorder.audio
+
+import android.annotation.SuppressLint
+import android.media.AudioDeviceInfo
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AudioEffect
+import android.media.audiofx.AutomaticGainControl
+import android.media.audiofx.NoiseSuppressor
+import android.os.SystemClock
+import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.pow
+import kotlin.math.sqrt
+
+/**
+ * Captures raw PCM straight to disk. Writing uncompressed audio while recording (and
+ * encoding afterwards) means a crash, a dead battery or the OS killing the app never
+ * loses more than the last second: the .pcm file is always valid and gets recovered
+ * on the next launch.
+ */
+class Recorder(
+    private val config: RecordingConfig,
+    private val pcmFile: File,
+    private val inputDevice: AudioDeviceInfo?,
+) {
+    val sampleRate = config.effectiveSampleRate
+    val channels = config.channels
+
+    @Volatile var paused = false
+    @Volatile var level = 0f
+        private set
+    @Volatile var error: String? = null
+        private set
+
+    @Volatile private var running = false
+    private var thread: Thread? = null
+    private val writtenBytes = AtomicLong(0)
+    private val peaks = ByteArrayOutputStream()
+    private val live = ArrayDeque<Float>()
+
+    fun elapsedMs(): Long = PcmMath.durationMs(writtenBytes.get(), sampleRate, channels)
+
+    fun liveLevels(): List<Float> = synchronized(live) { live.toList() }
+
+    fun peaks(): ByteArray = synchronized(peaks) { peaks.toByteArray() }
+
+    @SuppressLint("MissingPermission")
+    private fun build(source: Int): AudioRecord {
+        val mask = if (channels == 2) AudioFormat.CHANNEL_IN_STEREO else AudioFormat.CHANNEL_IN_MONO
+        val minBuf = AudioRecord.getMinBufferSize(sampleRate, mask, AudioFormat.ENCODING_PCM_16BIT)
+        if (minBuf <= 0) throw IllegalStateException("Your mic doesn't support ${sampleRate / 1000} kHz ${if (channels == 2) "stereo" else "mono"}")
+        val rec = AudioRecord.Builder()
+            .setAudioSource(source)
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setSampleRate(sampleRate)
+                    .setChannelMask(mask)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .build()
+            )
+            .setBufferSizeInBytes(max(minBuf * 4, sampleRate * channels))
+            .build()
+        if (rec.state != AudioRecord.STATE_INITIALIZED) {
+            rec.release()
+            throw IllegalStateException("The microphone is busy or unavailable")
+        }
+        return rec
+    }
+
+    fun start() {
+        val rec = try {
+            build(config.source.androidSource)
+        } catch (e: IllegalStateException) {
+            // Some phones don't offer every source (e.g. UNPROCESSED): fall back to the plain mic
+            if (config.source.androidSource == MediaRecorder.AudioSource.MIC) throw e
+            build(MediaRecorder.AudioSource.MIC)
+        }
+        inputDevice?.let { rec.setPreferredDevice(it) }
+
+        val effects = mutableListOf<AudioEffect>()
+        val session = rec.audioSessionId
+        if (config.noiseSuppression && NoiseSuppressor.isAvailable()) NoiseSuppressor.create(session)?.let { it.enabled = true; effects += it }
+        if (config.autoGain && AutomaticGainControl.isAvailable()) AutomaticGainControl.create(session)?.let { it.enabled = true; effects += it }
+        if (config.echoCancel && AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(session)?.let { it.enabled = true; effects += it }
+
+        rec.startRecording()
+        if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+            effects.forEach { runCatching { it.release() } }
+            rec.release()
+            throw IllegalStateException("Another app is using the microphone")
+        }
+        running = true
+        thread = Thread({ loop(rec, effects) }, "verbatim-capture").apply {
+            priority = Thread.MAX_PRIORITY
+            start()
+        }
+    }
+
+    fun stop() {
+        running = false
+        thread?.join(4000)
+        thread = null
+    }
+
+    private fun pushLive(v: Float) = synchronized(live) {
+        live.addLast(v)
+        while (live.size > LIVE_BARS) live.removeFirst()
+    }
+
+    private fun loop(rec: AudioRecord, effects: List<AudioEffect>) {
+        val chunk = (sampleRate * channels / 50).coerceAtLeast(256) // 20 ms
+        val buf = ShortArray(chunk)
+        val bytes = ByteArray(chunk * 2)
+        val gain = 10.0.pow(config.gainDb / 20.0).toFloat()
+        val samplesPerPeak = (sampleRate * channels / PcmMath.PEAKS_PER_SECOND).coerceAtLeast(1)
+        var peakAcc = 0
+        var peakSamples = 0
+        var livePeak = 0f
+        var liveSamples = 0
+        var silentMs = 0L
+        var lastFlush = SystemClock.elapsedRealtime()
+        val out = BufferedOutputStream(FileOutputStream(pcmFile, true), 64 * 1024)
+        try {
+            while (running) {
+                val n = rec.read(buf, 0, buf.size)
+                if (n < 0) { error = "Microphone stopped responding ($n)"; break }
+                if (n == 0) continue
+
+                var peak = 0
+                var sumSq = 0.0
+                for (i in 0 until n) {
+                    var s = buf[i].toInt()
+                    if (gain != 1f) {
+                        s = (s * gain).toInt().coerceIn(-32768, 32767)
+                        buf[i] = s.toShort()
+                    }
+                    val a = abs(s)
+                    if (a > peak) peak = a
+                    sumSq += s.toDouble() * s
+                }
+                val norm = peak / 32768f
+                level = norm
+                livePeak = max(livePeak, norm)
+                liveSamples += n
+                if (liveSamples >= samplesPerPeak) { pushLive(if (paused) 0f else livePeak); livePeak = 0f; liveSamples = 0 }
+
+                if (paused) continue
+
+                if (config.skipSilence) {
+                    val rms = sqrt(sumSq / n)
+                    silentMs = if (rms < SILENCE_RMS) silentMs + n * 1000L / (sampleRate * channels) else 0
+                    if (silentMs > SILENCE_HOLD_MS) continue
+                }
+
+                for (i in 0 until n) {
+                    val v = buf[i].toInt()
+                    bytes[2 * i] = (v and 0xff).toByte()
+                    bytes[2 * i + 1] = ((v shr 8) and 0xff).toByte()
+                }
+                out.write(bytes, 0, n * 2)
+                writtenBytes.addAndGet(n * 2L)
+
+                peakAcc = max(peakAcc, peak)
+                peakSamples += n
+                if (peakSamples >= samplesPerPeak) {
+                    synchronized(peaks) { peaks.write((peakAcc * 255 / 32768).coerceIn(0, 255)) }
+                    peakAcc = 0
+                    peakSamples -= samplesPerPeak
+                }
+
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastFlush > 1000) { out.flush(); lastFlush = now }
+            }
+        } catch (t: Throwable) {
+            error = t.message ?: "Recording failed"
+        } finally {
+            runCatching { out.flush(); out.close() }
+            runCatching { rec.stop() }
+            effects.forEach { runCatching { it.release() } }
+            rec.release()
+        }
+    }
+
+    companion object {
+        const val LIVE_BARS = 90
+        private const val SILENCE_RMS = 260.0      // about -42 dBFS
+        private const val SILENCE_HOLD_MS = 1500L  // keep natural pauses, drop long gaps
+    }
+}

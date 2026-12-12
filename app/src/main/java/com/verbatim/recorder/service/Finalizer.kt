@@ -1,0 +1,92 @@
+package com.verbatim.recorder.service
+
+import android.content.Context
+import com.verbatim.recorder.Graph
+import com.verbatim.recorder.audio.AudioFormatType
+import com.verbatim.recorder.audio.Codec
+import com.verbatim.recorder.audio.PcmMath
+import com.verbatim.recorder.audio.RecordingConfig
+import com.verbatim.recorder.data.Bookmark
+import com.verbatim.recorder.data.Recording
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.File
+
+/** Written next to the .pcm while recording, so a crashed session can be rebuilt. */
+@Serializable
+data class PartialMeta(
+    val id: String,
+    val title: String,
+    val preset: String,
+    val createdAt: Long,
+    val config: RecordingConfig,
+    val bookmarks: List<Long> = emptyList(),
+)
+
+object Finalizer {
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    fun metaFile(id: String) = File(Graph.library.partialDir, "$id.json")
+    fun pcmFile(id: String) = File(Graph.library.partialDir, "$id.pcm")
+
+    fun writeMeta(meta: PartialMeta) {
+        val tmp = File(Graph.library.partialDir, "${meta.id}.json.tmp")
+        tmp.writeText(json.encodeToString(PartialMeta.serializer(), meta))
+        tmp.renameTo(metaFile(meta.id))
+    }
+
+    /** Encodes the raw capture into the chosen format and adds it to the library. */
+    fun finalize(context: Context, meta: PartialMeta, peaks: ByteArray?, onProgress: (Float) -> Unit = {}): Recording? {
+        val lib = Graph.library
+        val cfg = meta.config
+        val rate = cfg.effectiveSampleRate
+        val ch = cfg.channels
+        val pcm = pcmFile(meta.id)
+        if (!pcm.exists() || pcm.length() < rate * ch * 2L / 5) { // under 0.2 s: nothing worth keeping
+            pcm.delete(); metaFile(meta.id).delete(); return null
+        }
+        var format = cfg.format
+        var out = File(lib.dir, "${meta.id}.${format.ext}")
+        try {
+            Codec.encode(pcm, out, rate, ch, format, cfg.bitrateKbps, onProgress)
+        } catch (e: Exception) {
+            // Encoder unavailable on this phone: keep the audio as lossless WAV instead of losing it
+            out.delete()
+            format = AudioFormatType.WAV
+            out = File(lib.dir, "${meta.id}.wav")
+            Codec.writeWav(pcm, out, rate, ch)
+        }
+        val pk = peaks?.takeIf { it.isNotEmpty() } ?: PcmMath.computePeaks(pcm, rate, ch)
+        lib.savePeaks(meta.id, pk)
+        val rec = Recording(
+            id = meta.id,
+            title = meta.title,
+            fileName = out.name,
+            format = format,
+            durationMs = PcmMath.durationMs(pcm.length(), rate, ch),
+            createdAt = meta.createdAt,
+            sizeBytes = out.length(),
+            sampleRate = rate,
+            channels = ch,
+            bitrateKbps = if (format == AudioFormatType.WAV) 0 else cfg.bitrateKbps,
+            preset = meta.preset,
+            bookmarks = meta.bookmarks.map { Bookmark(it) },
+        )
+        lib.add(rec)
+        pcm.delete()
+        metaFile(meta.id).delete()
+        if (Graph.settings.autoBackup.value) runCatching { lib.exportToSharedStorage(rec) }
+        return rec
+    }
+
+    /** Rebuilds recordings interrupted by a crash, reboot or the OS killing the app. */
+    fun recoverOrphans(context: Context) {
+        val metas = Graph.library.partialDir.listFiles { f -> f.name.endsWith(".json") }.orEmpty()
+        for (f in metas) {
+            val meta = runCatching { json.decodeFromString(PartialMeta.serializer(), f.readText()) }.getOrNull()
+            if (meta == null) { f.delete(); continue }
+            if (meta.id == RecorderHub.activeId) continue
+            runCatching { finalize(context, meta.copy(title = meta.title + " (recovered)"), null) }
+        }
+    }
+}

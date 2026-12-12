@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="record"
+        android:shortcutLongLabel="@string/shortcut_record_long"
+        android:shortcutShortLabel="@string/shortcut_record_short">
+        <intent
+            android:action="com.verbatim.recorder.QUICK_RECORD"
+            android:targetClass="com.verbatim.recorder.ui.MainActivity"
+            android:targetPackage="com.verbatim.recorder" />
+    </shortcut>
+</shortcuts>

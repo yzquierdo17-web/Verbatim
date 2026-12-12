@@ -1,0 +1,37 @@
+package com.verbatim.recorder
+
+import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import com.verbatim.recorder.data.Library
+import com.verbatim.recorder.data.Settings
+import com.verbatim.recorder.service.Finalizer
+import kotlin.concurrent.thread
+
+/** App-wide singletons (small app: no DI framework needed). */
+object Graph {
+    lateinit var library: Library
+    lateinit var settings: Settings
+}
+
+class VerbatimApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        Graph.settings = Settings(this)
+        Graph.library = Library(this)
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL_RECORDING, "Recording", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Shows while Verbatim is recording"
+                setShowBadge(false)
+            }
+        )
+        thread(name = "verbatim-housekeeping") {
+            runCatching { Graph.library.purgeTrash() }
+            runCatching { Finalizer.recoverOrphans(this) }
+        }
+    }
+
+    companion object {
+        const val CHANNEL_RECORDING = "recording"
+    }
+}
