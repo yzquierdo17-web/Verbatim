@@ -42,7 +42,7 @@ class PcmMathTest {
 
     @Test
     fun peaksOnePerTwentiethSecond() {
-        val f = File.createTempFile("pk", ".pcm")
+        val f = File.createTempFile("peaks", ".pcm")
         val bb = ByteBuffer.allocate(16000 * 2).order(ByteOrder.LITTLE_ENDIAN)
         repeat(16000) { i -> bb.putShort(if (i < 800) 16384 else 0) }
         f.writeBytes(bb.array())
