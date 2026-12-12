@@ -58,15 +58,16 @@ fun SettingsScreen() {
 
         SectionLabel("Format")
         Card {
-            ChipRow(AudioFormatType.entries.map { it.label }, AudioFormatType.entries.indexOf(cfg.format)) { i ->
-                val f = AudioFormatType.entries[i]
+            val formats = AudioFormatType.entries.filter { it.encodable }
+            ChipRow(formats.map { it.label.substringBefore(" ·") }, formats.indexOf(cfg.format)) { i ->
+                val f = formats[i]
                 s.updateConfig {
                     it.copy(
                         format = f,
                         bitrateKbps = when (f) {
                             AudioFormatType.OPUS -> if (it.bitrateKbps in 16..128) it.bitrateKbps else 32
                             AudioFormatType.M4A -> if (it.bitrateKbps < 48) 96 else it.bitrateKbps
-                            AudioFormatType.WAV -> it.bitrateKbps
+                            else -> it.bitrateKbps
                         },
                     )
                 }
@@ -75,7 +76,9 @@ fun SettingsScreen() {
                 when (cfg.format) {
                     AudioFormatType.M4A -> "Plays everywhere. Best all-round choice."
                     AudioFormatType.OPUS -> "Smallest files for speech: hours of lectures in a few MB."
+                    AudioFormatType.FLAC -> "Lossless and about 40% smaller than WAV."
                     AudioFormatType.WAV -> "Uncompressed, studio quality. Large files."
+                    else -> ""
                 }
             )
             Divider()
@@ -86,7 +89,7 @@ fun SettingsScreen() {
             Divider()
             Label("Channels")
             ChipRow(listOf("Mono", "Stereo"), cfg.channels - 1) { i -> s.updateConfig { it.copy(channels = i + 1) } }
-            if (cfg.format != AudioFormatType.WAV) {
+            if (cfg.format == AudioFormatType.M4A || cfg.format == AudioFormatType.OPUS) {
                 Divider()
                 val range = if (cfg.format == AudioFormatType.OPUS) 16f..128f else 48f..320f
                 Label("Bitrate · ${cfg.bitrateKbps} kbps")
@@ -135,6 +138,10 @@ fun SettingsScreen() {
             )
             Hint("For distant speakers. Watch the meter for CLIP.")
         }
+
+        AiSettingsSection { c -> Card(c) }
+        ScheduleSection { c -> Card(c) }
+        DriveSection { c -> Card(c) }
 
         SectionLabel("Storage & safety")
         Card {

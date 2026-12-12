@@ -3,13 +3,16 @@ package com.verbatim.recorder.data
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import com.verbatim.recorder.audio.AudioFormatType
 import com.verbatim.recorder.audio.Codec
+import com.verbatim.recorder.audio.PcmMath
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
@@ -19,6 +22,9 @@ import java.io.File
 
 @Serializable
 data class Bookmark(val ms: Long, val label: String = "")
+
+@Serializable
+data class TranscriptSegment(val startMs: Long, val endMs: Long, val text: String, val speaker: Int = -1)
 
 @Serializable
 data class Recording(
@@ -36,13 +42,31 @@ data class Recording(
     val folder: String = "",
     val starred: Boolean = false,
     val notes: String = "",
+    val tags: List<String> = emptyList(),
+    val color: Int = 0,
     val bookmarks: List<Bookmark> = emptyList(),
     val transcript: String? = null,
+    val segments: List<TranscriptSegment> = emptyList(),
+    val speakerNames: Map<Int, String> = emptyMap(),
+    val summary: List<String> = emptyList(),
+    val actionItems: List<String> = emptyList(),
+    val keywords: List<String> = emptyList(),
+    val driveFileId: String? = null,
+    /** True once the user names it: smart titles never overwrite a name you chose. */
+    val titleEdited: Boolean = false,
     val trashedAt: Long? = null,
 ) {
+    val extension: String get() = fileName.substringAfterLast('.', format.ext)
+
+    fun speakerName(s: Int): String = speakerNames[s] ?: "Speaker ${s + 1}"
+
     fun matches(q: String): Boolean =
-        listOf(title, notes, folder, preset, transcript.orEmpty()).any { it.contains(q, ignoreCase = true) }
+        listOf(title, notes, folder, preset, transcript.orEmpty(), tags.joinToString(" "), summary.joinToString(" "), actionItems.joinToString(" "))
+            .any { it.contains(q, ignoreCase = true) }
 }
+
+/** Colour labels (index 0 = none). */
+val LABEL_COLORS = listOf(0x00000000L, 0xFFFF5A5F, 0xFFFFB547, 0xFF5BD69B, 0xFF8AB4FF, 0xFFC792EA, 0xFF9AA0AA).map { it.toInt() }
 
 /**
  * The recording library: audio files in app storage, metadata in one JSON index
@@ -60,6 +84,9 @@ class Library(private val context: Context) {
 
     private val _items = MutableStateFlow(load())
     val items: StateFlow<List<Recording>> = _items
+
+    /** Called whenever a recording is added (cloud backup hooks in here). */
+    var onAdded: ((Recording) -> Unit)? = null
 
     private fun load(): List<Recording> =
         if (!indexFile.exists()) emptyList()
@@ -85,6 +112,7 @@ class Library(private val context: Context) {
     fun add(r: Recording) {
         val list = _items.value + r
         persist(list); _items.value = list
+        runCatching { onAdded?.invoke(r) }
     }
 
     @Synchronized
@@ -93,7 +121,14 @@ class Library(private val context: Context) {
         persist(list); _items.value = list
     }
 
+    @Synchronized
+    fun updateMany(ids: Set<String>, transform: (Recording) -> Recording) {
+        val list = _items.value.map { if (it.id in ids) transform(it) else it }
+        persist(list); _items.value = list
+    }
+
     fun trash(id: String) = update(id) { it.copy(trashedAt = System.currentTimeMillis()) }
+    fun trashMany(ids: Set<String>) = updateMany(ids) { it.copy(trashedAt = System.currentTimeMillis()) }
     fun restore(id: String) = update(id) { it.copy(trashedAt = null) }
 
     @Synchronized
@@ -115,30 +150,116 @@ class Library(private val context: Context) {
     fun folders(): List<String> =
         _items.value.filter { it.trashedAt == null }.map { it.folder }.filter { it.isNotBlank() }.distinct().sorted()
 
+    fun tags(): List<String> =
+        _items.value.filter { it.trashedAt == null }.flatMap { it.tags }.distinct().sorted()
+
     fun storageBytes(): Long = dir.listFiles()?.sumOf { it.length() } ?: 0L
 
-    fun trim(r: Recording, startMs: Long, endMs: Long) {
-        val tmp = File(context.cacheDir, "trim").apply { mkdirs() }
-        val newName = "${r.id}_${System.currentTimeMillis()}.${r.format.ext}"
-        val out = File(dir, newName)
+    /**
+     * Keeps only [ranges] of the recording (trim = one range, cut = two). Bookmarks and
+     * transcript timestamps are shifted to match the new timeline.
+     */
+    fun edit(r: Recording, ranges: List<LongRange>) {
+        val tmp = File(context.cacheDir, "edit").apply { mkdirs() }
+        val outFormatGuess = if (r.format.encodable) r.format else AudioFormatType.M4A
+        val stamp = System.currentTimeMillis()
+        val out = File(dir, "${r.id}_$stamp.${outFormatGuess.ext}")
         val old = file(r)
         val res = try {
-            Codec.trim(old, out, r.format, r.bitrateKbps, startMs, endMs, tmp)
+            Codec.keepRanges(old, out, r.format, r.bitrateKbps, ranges, tmp)
         } catch (e: Exception) {
             out.delete(); throw e
         }
+        val finalFile = if (res.format.ext != out.extension) File(dir, "${r.id}_$stamp.${res.format.ext}").also { out.renameTo(it) } else out
         savePeaks(r.id, res.peaks)
+
+        fun remap(ms: Long): Long? {
+            var offset = 0L
+            for (rg in ranges) {
+                if (ms in rg) return offset + (ms - rg.first)
+                offset += rg.last - rg.first
+            }
+            return null
+        }
         update(r.id) {
             it.copy(
-                fileName = newName,
+                fileName = finalFile.name,
+                format = res.format,
                 durationMs = res.durationMs,
-                sizeBytes = out.length(),
+                sizeBytes = finalFile.length(),
                 sampleRate = res.rate,
                 channels = res.channels,
-                bookmarks = it.bookmarks.filter { b -> b.ms in startMs..endMs }.map { b -> b.copy(ms = b.ms - startMs) },
+                bookmarks = it.bookmarks.mapNotNull { b -> remap(b.ms)?.let { m -> b.copy(ms = m) } },
+                segments = it.segments.mapNotNull { s ->
+                    val st = remap(s.startMs) ?: return@mapNotNull null
+                    s.copy(startMs = st, endMs = remap(s.endMs) ?: (st + (s.endMs - s.startMs)))
+                },
+                driveFileId = null,
             )
         }
         old.delete()
+    }
+
+    /** Copies an audio file from another app into the library. */
+    fun importUri(uri: Uri): Recording {
+        val resolver = context.contentResolver
+        var name = "Imported audio"
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0)?.let { name = it }
+        }
+        val ext = name.substringAfterLast('.', "").lowercase().ifBlank {
+            resolver.getType(uri)?.substringAfter('/')?.let { if (it == "mpeg") "mp3" else it } ?: "audio"
+        }
+        val id = "imp_" + System.currentTimeMillis()
+        val dest = File(dir, "$id.$ext")
+        resolver.openInputStream(uri)?.use { ins -> dest.outputStream().use { ins.copyTo(it) } }
+            ?: throw IllegalStateException("Couldn't read the file")
+        return importFile(dest, id, name.substringBeforeLast('.'), "Imported")
+    }
+
+    /** Registers a file already placed in [dir] (imports and watch recordings). */
+    fun importFile(dest: File, id: String, title: String, preset: String): Recording {
+        val tmpPcm = File(context.cacheDir, "import_$id.pcm")
+        var durationMs = 0L
+        var rate = 0
+        var channels = 1
+        var peaks = ByteArray(0)
+        try {
+            val info = Codec.decode(dest, tmpPcm)
+            rate = info.rate; channels = info.channels
+            durationMs = PcmMath.durationMs(tmpPcm.length(), rate, channels)
+            peaks = PcmMath.computePeaks(tmpPcm, rate, channels)
+        } catch (e: Exception) {
+            val mmr = MediaMetadataRetriever()
+            try {
+                mmr.setDataSource(dest.absolutePath)
+                durationMs = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                rate = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)?.toIntOrNull() ?: 0
+            } catch (_: Exception) {
+                dest.delete()
+                throw IllegalArgumentException("That file isn't audio Android can play")
+            } finally {
+                mmr.release()
+            }
+        } finally {
+            tmpPcm.delete()
+        }
+        savePeaks(id, peaks)
+        val rec = Recording(
+            id = id,
+            title = title.ifBlank { "Imported audio" },
+            fileName = dest.name,
+            format = AudioFormatType.fromExtension(dest.extension),
+            durationMs = durationMs,
+            createdAt = System.currentTimeMillis(),
+            sizeBytes = dest.length(),
+            sampleRate = rate,
+            channels = channels,
+            preset = preset,
+            titleEdited = preset == "Imported",
+        )
+        add(rec)
+        return rec
     }
 
     /** Copies a recording to the shared Recordings/Verbatim folder (survives uninstall). */
@@ -147,7 +268,7 @@ class Library(private val context: Context) {
         val relPath = if (Build.VERSION.SDK_INT >= 31) Environment.DIRECTORY_RECORDINGS + "/Verbatim"
         else Environment.DIRECTORY_MUSIC + "/Verbatim"
         val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, safeName(r.title) + "." + r.format.ext)
+            put(MediaStore.MediaColumns.DISPLAY_NAME, safeName(r.title) + "." + r.extension)
             put(MediaStore.MediaColumns.MIME_TYPE, r.format.mime)
             put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
@@ -166,20 +287,48 @@ class Library(private val context: Context) {
         return uri
     }
 
-    /** Shares a copy named after the recording's title, not its internal id. */
-    fun shareIntent(r: Recording): Intent {
-        val shareDir = File(context.cacheDir, "share").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
-        val copy = File(shareDir, safeName(r.title) + "." + r.format.ext)
-        file(r).copyTo(copy, overwrite = true)
-        val uri = FileProvider.getUriForFile(context, context.packageName + ".files", copy)
-        val send = Intent(Intent.ACTION_SEND)
-            .setType(r.format.mime)
-            .putExtra(Intent.EXTRA_STREAM, uri)
-            .putExtra(Intent.EXTRA_SUBJECT, r.title)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        return Intent.createChooser(send, "Share recording")
+    /** Saves any generated file (PDF, DOCX, TXT…) to Downloads/Verbatim. */
+    fun saveToDownloads(file: File, mime: String): Uri? {
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Verbatim")
+        }
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
+        resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
+        return uri
     }
 
-    private fun safeName(s: String) =
-        s.replace(Regex("[^\\p{L}\\p{N} ._-]"), " ").replace(Regex("\\s+"), " ").trim().take(80).ifBlank { "Recording" }
+    fun shareDir(): File = File(context.cacheDir, "share").apply { mkdirs() }
+
+    fun uriFor(f: File): Uri = FileProvider.getUriForFile(context, context.packageName + ".files", f)
+
+    /** Shares copies named after the recordings' titles, not their internal ids. */
+    fun shareIntent(recs: List<Recording>): Intent {
+        val dir = shareDir().apply { listFiles()?.forEach { it.delete() } }
+        val used = mutableSetOf<String>()
+        val uris = ArrayList(recs.map { r ->
+            var base = safeName(r.title)
+            var n = 2
+            while (!used.add(base)) base = safeName(r.title) + " ($n)".also { n++ }
+            val copy = File(dir, base + "." + r.extension)
+            file(r).copyTo(copy, overwrite = true)
+            uriFor(copy)
+        })
+        val send = if (uris.size == 1) {
+            Intent(Intent.ACTION_SEND).setType(recs[0].format.mime).putExtra(Intent.EXTRA_STREAM, uris[0]).putExtra(Intent.EXTRA_SUBJECT, recs[0].title)
+        } else {
+            Intent(Intent.ACTION_SEND_MULTIPLE).setType("audio/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        }
+        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        return Intent.createChooser(send, if (uris.size == 1) "Share recording" else "Share ${uris.size} recordings")
+    }
+
+    fun shareIntent(r: Recording): Intent = shareIntent(listOf(r))
+
+    companion object {
+        fun safeName(s: String) =
+            s.replace(Regex("[^\\p{L}\\p{N} ._-]"), " ").replace(Regex("\\s+"), " ").trim().take(80).ifBlank { "Recording" }
+    }
 }

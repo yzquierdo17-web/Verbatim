@@ -146,6 +146,21 @@ fun RecordScreen(state: RecState, onStart: () -> Unit, onOpen: (String) -> Unit)
                 )
             }
         }
+        if (state.active && (state.liveSegments.isNotEmpty() || state.livePartial.isNotBlank())) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(76.dp),
+            ) {
+                Text(
+                    (state.liveSegments.takeLast(3).joinToString(" ") { it.text } + " " + state.livePartial).trim().takeLast(220),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            }
+        }
         if (state.status == RecStatus.SAVING) {
             LinearProgressIndicator(progress = { state.saveProgress }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
         }

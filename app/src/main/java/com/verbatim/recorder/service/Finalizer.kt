@@ -8,6 +8,9 @@ import com.verbatim.recorder.audio.PcmMath
 import com.verbatim.recorder.audio.RecordingConfig
 import com.verbatim.recorder.data.Bookmark
 import com.verbatim.recorder.data.Recording
+import com.verbatim.recorder.data.TranscriptSegment
+import com.verbatim.recorder.insights.Processing
+import com.verbatim.recorder.transcribe.Transcriber
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -21,6 +24,7 @@ data class PartialMeta(
     val createdAt: Long,
     val config: RecordingConfig,
     val bookmarks: List<Long> = emptyList(),
+    val segments: List<TranscriptSegment> = emptyList(),
 )
 
 object Finalizer {
@@ -49,6 +53,7 @@ object Finalizer {
         var out = File(lib.dir, "${meta.id}.${format.ext}")
         try {
             Codec.encode(pcm, out, rate, ch, format, cfg.bitrateKbps, onProgress)
+            if (!Codec.isPlayable(out)) throw IllegalStateException("Encoded file failed validation")
         } catch (e: Exception) {
             // Encoder unavailable on this phone: keep the audio as lossless WAV instead of losing it
             out.delete()
@@ -71,8 +76,11 @@ object Finalizer {
             bitrateKbps = if (format == AudioFormatType.WAV) 0 else cfg.bitrateKbps,
             preset = meta.preset,
             bookmarks = meta.bookmarks.map { Bookmark(it) },
+            segments = meta.segments,
+            transcript = if (meta.segments.isEmpty()) null else Transcriber.plainText(meta.segments) { "Speaker ${it + 1}" },
         )
         lib.add(rec)
+        if (meta.segments.isNotEmpty()) runCatching { Processing.applyOfflineInsights(rec.id) }
         pcm.delete()
         metaFile(meta.id).delete()
         if (Graph.settings.autoBackup.value) runCatching { lib.exportToSharedStorage(rec) }

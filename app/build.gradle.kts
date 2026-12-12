@@ -70,6 +70,16 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+    // Background playback, lock-screen / Bluetooth media controls
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
+    implementation("androidx.media3:media3-session:1.5.1")
+    // Gemini Nano summaries (on-device, supported phones only)
+    implementation("com.google.mlkit:genai-summarization:1.0.0-beta1")
+    // Google Drive backup: sign-in/authorisation + background uploads
+    implementation("com.google.android.gms:play-services-auth:21.3.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
+    // Watch app link
+    implementation("com.google.android.gms:play-services-wearable:18.2.0")
 
     testImplementation("junit:junit:4.13.2")
 }

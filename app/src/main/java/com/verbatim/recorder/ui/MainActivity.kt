@@ -11,89 +11,158 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.verbatim.recorder.Graph
+import com.verbatim.recorder.playback.Playback
+import com.verbatim.recorder.service.RecStatus
 import com.verbatim.recorder.service.RecorderHub
+import kotlinx.coroutines.delay
+
+/** One-shot request coming from a tile, shortcut, widget, schedule or notification. */
+data class LaunchRequest(val action: String, val durationMin: Int = 0, val title: String? = null)
 
 class MainActivity : ComponentActivity() {
-    private var quickRecord by mutableStateOf(false)
+    private var request by mutableStateOf<LaunchRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        quickRecord = savedInstanceState == null && intent?.action == ACTION_QUICK_RECORD
+        if (savedInstanceState == null) request = intent?.toRequest()
         setContent {
             VerbatimTheme {
-                VerbatimRoot(quickRecord = quickRecord, onQuickConsumed = { quickRecord = false })
+                VerbatimRoot(request = request, onRequestConsumed = { request = null })
             }
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        setShowWhenLocked(false)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == ACTION_QUICK_RECORD) quickRecord = true
+        intent.toRequest()?.let { request = it }
+    }
+
+    private fun Intent.toRequest(): LaunchRequest? {
+        // Scheduled recordings: clear the alarm notification once we're on screen
+        val notifId = getIntExtra(EXTRA_NOTIFICATION_ID, -1)
+        if (notifId >= 0) getSystemService(android.app.NotificationManager::class.java).cancel(notifId)
+        if (action == ACTION_QUICK_RECORD && notifId >= 0) {
+            // Only scheduled starts may appear over the lock screen; the library stays private
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        }
+        return toRequestInner()
+    }
+
+    private fun Intent.toRequestInner(): LaunchRequest? = when (action) {
+        ACTION_QUICK_RECORD, ACTION_OPEN_PLAYER -> LaunchRequest(action!!, getIntExtra(EXTRA_DURATION_MIN, 0), getStringExtra(EXTRA_TITLE))
+        else -> null
     }
 
     companion object {
         const val ACTION_QUICK_RECORD = "com.verbatim.recorder.QUICK_RECORD"
+        const val ACTION_OPEN_PLAYER = "com.verbatim.recorder.OPEN_PLAYER"
+        const val EXTRA_DURATION_MIN = "duration_min"
+        const val EXTRA_TITLE = "title"
+        const val EXTRA_NOTIFICATION_ID = "notification_id"
     }
 }
 
 @Composable
-fun VerbatimRoot(quickRecord: Boolean, onQuickConsumed: () -> Unit) {
+fun VerbatimRoot(request: LaunchRequest?, onRequestConsumed: () -> Unit) {
     val ctx = LocalContext.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     val state by RecorderHub.state.collectAsStateWithLifecycle()
     val keepOn by Graph.settings.keepScreenOn.collectAsStateWithLifecycle()
+    val nowPlaying by Playback.currentId.collectAsStateWithLifecycle()
+    var pendingStart by remember { mutableStateOf<LaunchRequest?>(null) }
 
     val perms = buildList {
         add(Manifest.permission.RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
     }.toTypedArray()
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
-        if (res[Manifest.permission.RECORD_AUDIO] == true) RecorderHub.start(ctx)
-        else Toast.makeText(ctx, "Verbatim needs microphone access to record", Toast.LENGTH_LONG).show()
+        if (res[Manifest.permission.RECORD_AUDIO] == true) {
+            val r = pendingStart
+            RecorderHub.start(ctx, maxDurationMin = r?.durationMin ?: 0, title = r?.title)
+        } else {
+            Toast.makeText(ctx, "Verbatim needs microphone access to record", Toast.LENGTH_LONG).show()
+        }
+        pendingStart = null
     }
-    val startRecording: () -> Unit = {
-        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) RecorderHub.start(ctx)
-        else launcher.launch(perms)
+    fun startRecording(r: LaunchRequest? = null) {
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            RecorderHub.start(ctx, maxDurationMin = r?.durationMin ?: 0, title = r?.title)
+        } else {
+            pendingStart = r
+            launcher.launch(perms)
+        }
     }
 
-    LaunchedEffect(quickRecord) {
-        if (quickRecord) {
-            tab = 0
-            openId = null
-            if (state.status == com.verbatim.recorder.service.RecStatus.IDLE) startRecording()
-            onQuickConsumed()
+    LaunchedEffect(request) {
+        val r = request ?: return@LaunchedEffect
+        when (r.action) {
+            MainActivity.ACTION_QUICK_RECORD -> {
+                tab = 0
+                openId = null
+                if (state.status == RecStatus.IDLE) startRecording(r)
+            }
+            MainActivity.ACTION_OPEN_PLAYER -> Playback.currentId.value?.let { openId = it }
         }
+        onRequestConsumed()
     }
 
     val view = LocalView.current
@@ -102,36 +171,88 @@ fun VerbatimRoot(quickRecord: Boolean, onQuickConsumed: () -> Unit) {
         onDispose { view.keepScreenOn = false }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 840.dp
+        val splitLibrary = wide && tab == 1
+
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    val items = listOf(
-                        Triple("Record", Icons.Filled.Mic, 0),
-                        Triple("Library", Icons.Filled.LibraryMusic, 1),
-                        Triple("Settings", Icons.Filled.Tune, 2),
-                    )
-                    items.forEach { (label, icon, i) ->
-                        NavigationBarItem(
-                            selected = tab == i,
-                            onClick = { tab = i },
-                            icon = { Icon(if (i == 0 && state.active) Icons.Filled.GraphicEq else icon, contentDescription = label) },
-                            label = { Text(label) },
-                            colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer),
-                        )
+                Column {
+                    if (nowPlaying != null && openId == null) MiniPlayer(onOpen = { openId = nowPlaying })
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        listOf(
+                            Triple("Record", Icons.Filled.Mic, 0),
+                            Triple("Library", Icons.Filled.LibraryMusic, 1),
+                            Triple("Settings", Icons.Filled.Tune, 2),
+                        ).forEach { (label, icon, i) ->
+                            NavigationBarItem(
+                                selected = tab == i,
+                                onClick = { tab = i },
+                                icon = { Icon(if (i == 0 && state.active) Icons.Filled.GraphicEq else icon, contentDescription = label) },
+                                label = { Text(label) },
+                                colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer),
+                            )
+                        }
                     }
                 }
             },
         ) { pad ->
             Box(Modifier.padding(pad).fillMaxSize()) {
                 when (tab) {
-                    0 -> RecordScreen(state = state, onStart = startRecording, onOpen = { openId = it })
-                    1 -> LibraryScreen(onOpen = { openId = it })
+                    0 -> RecordScreen(state = state, onStart = { startRecording() }, onOpen = { openId = it })
+                    1 -> if (splitLibrary) {
+                        Row(Modifier.fillMaxSize()) {
+                            Box(Modifier.weight(0.42f).fillMaxHeight()) { LibraryScreen(onOpen = { openId = it }, selectedId = openId) }
+                            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Box(Modifier.weight(0.58f).fillMaxHeight()) {
+                                val id = openId
+                                if (id != null) PlayerScreen(id = id, onClose = { openId = null }, embedded = true)
+                                else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Text("Select a recording", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    } else LibraryScreen(onOpen = { openId = it })
                     else -> SettingsScreen()
                 }
             }
         }
-        openId?.let { id -> PlayerScreen(id = id, onClose = { openId = null }) }
+        if (!splitLibrary) openId?.let { id -> PlayerScreen(id = id, onClose = { openId = null }) }
+    }
+}
+
+@Composable
+private fun MiniPlayer(onOpen: () -> Unit) {
+    val playing by Playback.playing.collectAsStateWithLifecycle()
+    val title by Playback.title.collectAsStateWithLifecycle()
+    var progress by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(playing) {
+        while (true) {
+            val d = Playback.duration()
+            progress = if (d > 0) Playback.position().toFloat() / d else 0f
+            if (!playing) break
+            delay(250)
+        }
+    }
+    Surface(
+        onClick = onOpen,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column {
+            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+            Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.GraphicEq, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(12.dp))
+                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                IconButton(onClick = { Playback.toggle() }) {
+                    Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play")
+                }
+                IconButton(onClick = { Playback.stop() }) { Icon(Icons.Filled.Close, "Close player") }
+            }
+        }
     }
 }

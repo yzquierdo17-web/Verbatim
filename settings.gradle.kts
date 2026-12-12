@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Verbatim"
 include(":app")
+include(":wear")

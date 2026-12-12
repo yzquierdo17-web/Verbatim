@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 108dp canvas; artwork kept inside the 66dp safe zone -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- mic capsule -->
+    <path android:fillColor="#FFFF5A5F"
+        android:pathData="M46,40a8,8 0 0,1 16,0v14a8,8 0 0,1 -16,0z" />
+    <!-- cradle + stand -->
+    <path android:fillColor="#00000000" android:strokeColor="#FFFF5A5F" android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M39,51a15,15 0 0,0 30,0M54,66v7M47,74h14" />
+    <!-- waveform -->
+    <path android:fillColor="#00000000" android:strokeColor="#CCFFFFFF" android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M27,49v8M32,44v18M76,44v18M81,49v8" />
+</vector>

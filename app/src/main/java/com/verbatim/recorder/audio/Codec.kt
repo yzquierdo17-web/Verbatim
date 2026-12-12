@@ -16,7 +16,14 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 data class PcmInfo(val rate: Int, val channels: Int)
-data class TrimResult(val durationMs: Long, val peaks: ByteArray, val rate: Int, val channels: Int)
+
+data class EditResult(
+    val durationMs: Long,
+    val peaks: ByteArray,
+    val rate: Int,
+    val channels: Int,
+    val format: AudioFormatType,
+)
 
 /** Hardware encode/decode through MediaCodec: no native libraries, no extra APK size. */
 object Codec {
@@ -34,22 +41,38 @@ object Codec {
         format: AudioFormatType, bitrateKbps: Int,
         onProgress: (Float) -> Unit = {},
     ) {
-        if (format == AudioFormatType.WAV) {
-            writeWav(pcm, out, rate, channels); onProgress(1f); return
+        when (format) {
+            AudioFormatType.WAV -> { writeWav(pcm, out, rate, channels); onProgress(1f) }
+            AudioFormatType.FLAC -> encodeFlac(pcm, out, rate, channels, onProgress)
+            AudioFormatType.M4A, AudioFormatType.OPUS -> encodeMuxed(pcm, out, rate, channels, format, bitrateKbps, onProgress)
+            else -> throw IllegalArgumentException("${format.label} can't be encoded on Android")
         }
-        val mime = if (format == AudioFormatType.M4A) MediaFormat.MIMETYPE_AUDIO_AAC else MediaFormat.MIMETYPE_AUDIO_OPUS
-        val muxFormat = if (format == AudioFormatType.M4A) MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4 else MediaMuxer.OutputFormat.MUXER_OUTPUT_OGG
-        val mf = MediaFormat.createAudioFormat(mime, rate, channels).apply {
-            setInteger(MediaFormat.KEY_BIT_RATE, bitrateKbps.coerceAtLeast(16) * 1000)
-            setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 64 * 1024)
-            if (format == AudioFormatType.M4A) setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+    }
+
+    /** True if Android can open the file and finds an audio track in it. */
+    fun isPlayable(file: File): Boolean = runCatching {
+        val ex = MediaExtractor()
+        try {
+            ex.setDataSource(file.absolutePath)
+            (0 until ex.trackCount).any { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
+        } finally {
+            ex.release()
         }
-        val codec = MediaCodec.createEncoderByType(mime)
+    }.getOrDefault(false)
+
+    /**
+     * Feeds a PCM file through an encoder. [onOutput] receives every encoded buffer
+     * (codec-config buffers flagged) plus the output format once it's known.
+     */
+    private fun runEncoder(
+        pcm: File, rate: Int, channels: Int, mf: MediaFormat,
+        onFormat: (MediaFormat) -> Unit,
+        onOutput: (ByteBuffer, MediaCodec.BufferInfo, Boolean) -> Unit,
+        onProgress: (Float) -> Unit,
+    ) {
+        val codec = MediaCodec.createEncoderByType(mf.getString(MediaFormat.KEY_MIME)!!)
         codec.configure(mf, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         codec.start()
-        val muxer = MediaMuxer(out.absolutePath, muxFormat)
-        var track = -1
-        var muxing = false
         val total = pcm.length().coerceAtLeast(1)
         val frameBytes = 2 * channels
         val chunk = ByteArray(64 * 1024)
@@ -80,16 +103,13 @@ object Codec {
                     }
                     val o = codec.dequeueOutputBuffer(info, TIMEOUT_US)
                     if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                        track = muxer.addTrack(codec.outputFormat)
-                        muxer.start()
-                        muxing = true
+                        onFormat(codec.outputFormat)
                     } else if (o >= 0) {
                         val ob = codec.getOutputBuffer(o)!!
-                        if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) info.size = 0
-                        if (info.size > 0 && muxing) {
+                        if (info.size > 0) {
                             ob.position(info.offset)
                             ob.limit(info.offset + info.size)
-                            muxer.writeSampleData(track, ob, info)
+                            onOutput(ob, info, info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0)
                         }
                         codec.releaseOutputBuffer(o, false)
                         if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
@@ -101,15 +121,72 @@ object Codec {
         } finally {
             runCatching { codec.stop() }
             codec.release()
-            if (muxing) runCatching { muxer.stop() }
-            runCatching { muxer.release() }
         }
         onProgress(1f)
     }
 
+    private fun encodeMuxed(
+        pcm: File, out: File, rate: Int, channels: Int,
+        format: AudioFormatType, bitrateKbps: Int, onProgress: (Float) -> Unit,
+    ) {
+        val mime = if (format == AudioFormatType.M4A) MediaFormat.MIMETYPE_AUDIO_AAC else MediaFormat.MIMETYPE_AUDIO_OPUS
+        val muxFormat = if (format == AudioFormatType.M4A) MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4 else MediaMuxer.OutputFormat.MUXER_OUTPUT_OGG
+        val mf = MediaFormat.createAudioFormat(mime, rate, channels).apply {
+            setInteger(MediaFormat.KEY_BIT_RATE, bitrateKbps.coerceAtLeast(16) * 1000)
+            setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 64 * 1024)
+            if (format == AudioFormatType.M4A) setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+        }
+        val muxer = MediaMuxer(out.absolutePath, muxFormat)
+        var track = -1
+        var muxing = false
+        try {
+            runEncoder(
+                pcm, rate, channels, mf,
+                onFormat = { f -> track = muxer.addTrack(f); muxer.start(); muxing = true },
+                onOutput = { buf, info, config -> if (!config && muxing) muxer.writeSampleData(track, buf, info) },
+                onProgress = onProgress,
+            )
+        } finally {
+            if (muxing) runCatching { muxer.stop() }
+            runCatching { muxer.release() }
+        }
+    }
+
+    /**
+     * MediaMuxer can't write FLAC, but the FLAC encoder already emits a complete
+     * stream: "fLaC" + STREAMINFO as codec config, then raw frames. Write them in order.
+     */
+    private fun encodeFlac(pcm: File, out: File, rate: Int, channels: Int, onProgress: (Float) -> Unit) {
+        val mf = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_FLAC, rate, channels).apply {
+            setInteger(MediaFormat.KEY_FLAC_COMPRESSION_LEVEL, 5)
+            setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 64 * 1024)
+        }
+        var wroteHeader = false
+        BufferedOutputStream(FileOutputStream(out), 256 * 1024).use { os ->
+            val tmp = ByteArray(256 * 1024)
+            runEncoder(
+                pcm, rate, channels, mf,
+                onFormat = {},
+                onOutput = { buf, info, config ->
+                    val n = info.size
+                    val bytes = if (n <= tmp.size) tmp else ByteArray(n)
+                    buf.get(bytes, 0, n)
+                    if (!wroteHeader) {
+                        val hasMarker = n >= 4 && bytes[0] == 'f'.code.toByte() && bytes[1] == 'L'.code.toByte() &&
+                            bytes[2] == 'a'.code.toByte() && bytes[3] == 'C'.code.toByte()
+                        if (!hasMarker) os.write("fLaC".toByteArray(Charsets.US_ASCII))
+                        wroteHeader = true
+                    }
+                    if (config || n > 0) os.write(bytes, 0, n)
+                },
+                onProgress = onProgress,
+            )
+        }
+    }
+
     /** Decodes any audio file to raw 16-bit PCM. */
     fun decode(input: File, outPcm: File, onProgress: (Float) -> Unit = {}): PcmInfo {
-        if (input.extension.equals("wav", true)) return copyWavData(input, outPcm)
+        if (input.extension.equals("wav", true)) runCatching { return copyWavData(input, outPcm) }
 
         val ex = MediaExtractor()
         ex.setDataSource(input.absolutePath)
@@ -195,6 +272,7 @@ object Codec {
             val header = ByteArray(44)
             raf.readFully(header)
             val bb = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+            require(String(header, 0, 4, Charsets.US_ASCII) == "RIFF" && bb.getShort(20).toInt() == 1 && bb.getShort(34).toInt() == 16) { "Not 16-bit PCM WAV" }
             val channels = bb.getShort(22).toInt()
             val rate = bb.getInt(24)
             FileOutputStream(outPcm).use { out ->
@@ -209,36 +287,45 @@ object Codec {
         }
     }
 
-    /** Keeps [startMs, endMs] of the file, re-encoded in the same format. */
-    fun trim(
+    /**
+     * Rebuilds the file from only the given time ranges (ms), in order. Trim = one range;
+     * "cut out the middle" = the two ranges either side. Formats Android can't encode
+     * (imported MP3s etc.) come back as M4A.
+     */
+    fun keepRanges(
         input: File, output: File, format: AudioFormatType, bitrateKbps: Int,
-        startMs: Long, endMs: Long, tmpDir: File,
-    ): TrimResult {
-        val full = File(tmpDir, "trim_full.pcm")
-        val cut = File(tmpDir, "trim_cut.pcm")
+        ranges: List<LongRange>, tmpDir: File,
+    ): EditResult {
+        val full = File(tmpDir, "edit_full.pcm")
+        val cut = File(tmpDir, "edit_cut.pcm")
         try {
             val info = decode(input, full)
             val frame = 2L * info.channels
-            val start = (PcmMath.msToByte(startMs, info.rate, info.channels) / frame * frame).coerceIn(0, full.length())
-            val end = (PcmMath.msToByte(endMs, info.rate, info.channels) / frame * frame).coerceIn(start, full.length())
             RandomAccessFile(full, "r").use { raf ->
-                raf.seek(start)
                 FileOutputStream(cut).use { out ->
                     val buf = ByteArray(256 * 1024)
-                    var left = end - start
-                    while (left > 0) {
-                        val n = raf.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
-                        if (n < 0) break
-                        out.write(buf, 0, n)
-                        left -= n
+                    for (r in ranges) {
+                        val start = (PcmMath.msToByte(r.first, info.rate, info.channels) / frame * frame).coerceIn(0, full.length())
+                        val end = (PcmMath.msToByte(r.last, info.rate, info.channels) / frame * frame).coerceIn(start, full.length())
+                        raf.seek(start)
+                        var left = end - start
+                        while (left > 0) {
+                            val n = raf.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            left -= n
+                        }
                     }
                 }
             }
-            encode(cut, output, info.rate, info.channels, format, if (bitrateKbps > 0) bitrateKbps else 96)
-            return TrimResult(
-                PcmMath.durationMs(cut.length(), info.rate, info.channels),
-                PcmMath.computePeaks(cut, info.rate, info.channels),
-                info.rate, info.channels,
+            var outFormat = if (format.encodable) format else AudioFormatType.M4A
+            var rate = info.rate
+            if (outFormat == AudioFormatType.OPUS && rate !in RecordingConfig.OPUS_RATES) outFormat = AudioFormatType.M4A
+            encode(cut, output, rate, info.channels, outFormat, if (bitrateKbps > 0) bitrateKbps else 128)
+            return EditResult(
+                PcmMath.durationMs(cut.length(), rate, info.channels),
+                PcmMath.computePeaks(cut, rate, info.channels),
+                rate, info.channels, outFormat,
             )
         } finally {
             full.delete(); cut.delete()

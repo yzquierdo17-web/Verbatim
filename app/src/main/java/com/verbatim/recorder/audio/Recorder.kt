@@ -40,7 +40,12 @@ class Recorder(
     @Volatile var error: String? = null
         private set
 
+    /** Receives the exact samples being saved (live transcription). Called on the capture thread. */
+    @Volatile var tap: ((ShortArray, Int) -> Unit)? = null
+
     @Volatile private var running = false
+    @Volatile private var pendingRotate: File? = null
+    private val rotated = java.util.concurrent.LinkedBlockingQueue<ByteArray>()
     private var thread: Thread? = null
     private val writtenBytes = AtomicLong(0)
     private val peaks = ByteArrayOutputStream()
@@ -104,6 +109,15 @@ class Recorder(
         }
     }
 
+    /**
+     * Seamlessly continues into [next] without stopping the mic (auto-split). Returns the
+     * finished part's waveform peaks. Blocks briefly until the capture thread switches.
+     */
+    fun rotate(next: File): ByteArray {
+        pendingRotate = next
+        return rotated.poll(3, java.util.concurrent.TimeUnit.SECONDS) ?: ByteArray(0)
+    }
+
     fun stop() {
         running = false
         thread?.join(4000)
@@ -127,9 +141,16 @@ class Recorder(
         var liveSamples = 0
         var silentMs = 0L
         var lastFlush = SystemClock.elapsedRealtime()
-        val out = BufferedOutputStream(FileOutputStream(pcmFile, true), 64 * 1024)
+        var out = BufferedOutputStream(FileOutputStream(pcmFile, true), 64 * 1024)
         try {
             while (running) {
+                pendingRotate?.let { next ->
+                    out.flush(); out.close()
+                    out = BufferedOutputStream(FileOutputStream(next, true), 64 * 1024)
+                    val old = synchronized(peaks) { peaks.toByteArray().also { peaks.reset() } }
+                    pendingRotate = null
+                    rotated.put(old)
+                }
                 val n = rec.read(buf, 0, buf.size)
                 if (n < 0) { error = "Microphone stopped responding ($n)"; break }
                 if (n == 0) continue
@@ -167,6 +188,7 @@ class Recorder(
                 }
                 out.write(bytes, 0, n * 2)
                 writtenBytes.addAndGet(n * 2L)
+                tap?.let { t -> runCatching { t(buf, n) } }
 
                 peakAcc = max(peakAcc, peak)
                 peakSamples += n

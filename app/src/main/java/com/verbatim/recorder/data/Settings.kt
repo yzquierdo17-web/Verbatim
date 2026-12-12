@@ -26,6 +26,30 @@ class Settings(context: Context) {
     private val _inputDevice = MutableStateFlow(prefs.getString(K_INPUT, null))
     val inputDevice: StateFlow<String?> = _inputDevice
 
+    private fun boolFlow(key: String, def: Boolean) = MutableStateFlow(prefs.getBoolean(key, def))
+    private fun setBool(flow: MutableStateFlow<Boolean>, key: String, v: Boolean) { flow.value = v; prefs.edit().putBoolean(key, v).apply() }
+
+    private val _liveTranscribe = boolFlow("live_transcribe", false)
+    val liveTranscribe: StateFlow<Boolean> = _liveTranscribe
+    fun setLiveTranscribe(v: Boolean) = setBool(_liveTranscribe, "live_transcribe", v)
+
+    private val _labelSpeakers = boolFlow("label_speakers", true)
+    val labelSpeakers: StateFlow<Boolean> = _labelSpeakers
+    fun setLabelSpeakers(v: Boolean) = setBool(_labelSpeakers, "label_speakers", v)
+
+    private val _autoTitle = boolFlow("auto_title", true)
+    val autoTitle: StateFlow<Boolean> = _autoTitle
+    fun setAutoTitle(v: Boolean) = setBool(_autoTitle, "auto_title", v)
+
+    private val _driveBackup = boolFlow("drive_backup", false)
+    val driveBackup: StateFlow<Boolean> = _driveBackup
+    fun setDriveBackup(v: Boolean) = setBool(_driveBackup, "drive_backup", v)
+
+    private val _splitMinutes = MutableStateFlow(prefs.getInt("split_minutes", 0))
+    /** 0 = never split; otherwise start a new file every N minutes. */
+    val splitMinutes: StateFlow<Int> = _splitMinutes
+    fun setSplitMinutes(v: Int) { _splitMinutes.value = v; prefs.edit().putInt("split_minutes", v).apply() }
+
     private fun readConfig(): RecordingConfig =
         prefs.getString(K_CONFIG, null)?.let {
             runCatching { json.decodeFromString(RecordingConfig.serializer(), it) }.getOrNull()

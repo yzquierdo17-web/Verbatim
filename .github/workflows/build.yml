@@ -19,7 +19,7 @@ jobs:
         run: |
           set -o pipefail
           chmod +x gradlew
-          ./gradlew assembleRelease testDebugUnitTest --stacktrace 2>&1 | tee build.log
+          ./gradlew :app:assembleRelease :wear:assembleRelease :app:testDebugUnitTest --stacktrace 2>&1 | tee build.log
       - name: Report compile errors
         if: failure()
         shell: bash
@@ -30,4 +30,6 @@ jobs:
       - uses: actions/upload-artifact@v5
         with:
           name: Verbatim-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: |
+            app/build/outputs/apk/release/*.apk
+            wear/build/outputs/apk/release/*.apk

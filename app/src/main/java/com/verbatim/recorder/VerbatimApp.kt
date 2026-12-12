@@ -5,6 +5,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import com.verbatim.recorder.data.Library
 import com.verbatim.recorder.data.Settings
+import com.verbatim.recorder.backup.DriveBackup
+import com.verbatim.recorder.schedule.Scheduler
 import com.verbatim.recorder.service.Finalizer
 import kotlin.concurrent.thread
 
@@ -25,7 +27,15 @@ class VerbatimApp : Application() {
                 setShowBadge(false)
             }
         )
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL_SCHEDULED, "Scheduled recordings", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Starts scheduled recordings"
+            }
+        )
+        // New recordings go to Google Drive when backup is on
+        Graph.library.onAdded = { r -> if (Graph.settings.driveBackup.value) DriveBackup.enqueue(this, r.id) }
         thread(name = "verbatim-housekeeping") {
+            runCatching { Scheduler.syncAll(this) }
             runCatching { Graph.library.purgeTrash() }
             runCatching { Finalizer.recoverOrphans(this) }
         }
@@ -33,5 +43,6 @@ class VerbatimApp : Application() {
 
     companion object {
         const val CHANNEL_RECORDING = "recording"
+        const val CHANNEL_SCHEDULED = "scheduled"
     }
 }

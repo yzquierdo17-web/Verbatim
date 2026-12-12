@@ -4,10 +4,25 @@ import android.media.MediaRecorder
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class AudioFormatType(val label: String, val ext: String, val mime: String) {
+enum class AudioFormatType(val label: String, val ext: String, val mime: String, val encodable: Boolean = true) {
     M4A("M4A · AAC", "m4a", "audio/mp4"),
     OPUS("Opus", "ogg", "audio/ogg"),
-    WAV("WAV · Lossless", "wav", "audio/x-wav"),
+    FLAC("FLAC · Lossless", "flac", "audio/flac"),
+    WAV("WAV", "wav", "audio/x-wav"),
+    // Imported files only (no MP3 encoder ships with Android)
+    MP3("MP3", "mp3", "audio/mpeg", encodable = false),
+    OTHER("Audio", "audio", "audio/*", encodable = false);
+
+    companion object {
+        fun fromExtension(ext: String): AudioFormatType = when (ext.lowercase()) {
+            "m4a", "mp4", "aac", "3gp" -> M4A
+            "ogg", "opus", "oga" -> OPUS
+            "flac" -> FLAC
+            "wav" -> WAV
+            "mp3" -> MP3
+            else -> OTHER
+        }
+    }
 }
 
 @Serializable
@@ -37,13 +52,14 @@ data class RecordingConfig(
 
     fun bytesPerHour(): Long = when (format) {
         AudioFormatType.WAV -> effectiveSampleRate.toLong() * channels * 2 * 3600
+        AudioFormatType.FLAC -> effectiveSampleRate.toLong() * channels * 2 * 3600 * 6 / 10
         else -> bitrateKbps * 1000L / 8 * 3600
     }
 
     fun summary(): String {
         val rate = if (effectiveSampleRate % 1000 == 0) "${effectiveSampleRate / 1000} kHz"
         else "%.1f kHz".format(effectiveSampleRate / 1000f)
-        val quality = if (format == AudioFormatType.WAV) "16-bit" else "$bitrateKbps kbps"
+        val quality = if (format == AudioFormatType.WAV || format == AudioFormatType.FLAC) "16-bit" else "$bitrateKbps kbps"
         val ch = if (channels == 2) "Stereo" else "Mono"
         return "${format.label} · $rate · $quality · $ch"
     }
