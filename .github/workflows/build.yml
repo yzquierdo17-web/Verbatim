@@ -19,7 +19,7 @@ jobs:
         run: |
           set -o pipefail
           chmod +x gradlew
-          ./gradlew :app:assembleRelease :wear:assembleRelease :app:testDebugUnitTest --stacktrace 2>&1 | tee build.log
+          ./gradlew :app:assembleRelease :app:bundleRelease :wear:assembleRelease :app:testDebugUnitTest --stacktrace 2>&1 | tee build.log
       - name: Report compile errors
         if: failure()
         shell: bash
@@ -33,3 +33,4 @@ jobs:
           path: |
             app/build/outputs/apk/release/*.apk
             wear/build/outputs/apk/release/*.apk
+            app/build/outputs/bundle/release/*.aab

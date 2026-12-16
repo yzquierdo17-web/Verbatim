@@ -1,6 +1,21 @@
+@file:OptIn(ExperimentalFoundationApi::class)
+
 package com.verbatim.recorder.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -140,7 +155,8 @@ fun RecordScreen(state: RecState, onStart: () -> Unit, onOpen: (String) -> Unit)
                 Icon(Icons.Filled.Flag, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    "${state.bookmarks.size} bookmark${if (state.bookmarks.size == 1) "" else "s"} · last at ${formatDuration(state.bookmarks.last())}",
+                    "${state.bookmarks.size} bookmark${if (state.bookmarks.size == 1) "" else "s"} · last at ${formatDuration(state.bookmarks.last())}" +
+                        (state.bookmarkLabels.lastOrNull()?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.secondary,
                 )
@@ -170,19 +186,7 @@ fun RecordScreen(state: RecState, onStart: () -> Unit, onOpen: (String) -> Unit)
 
         Spacer(Modifier.weight(1f))
 
-        when (state.status) {
-            RecStatus.IDLE -> RecordButton(onClick = onStart)
-            RecStatus.SAVING -> Box(Modifier.size(88.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            else -> Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
-                RoundIcon(Icons.Filled.Close, "Discard") { confirmDiscard = true }
-                val paused = state.status == RecStatus.PAUSED
-                RoundIcon(if (paused) Icons.Filled.Mic else Icons.Filled.Pause, if (paused) "Resume" else "Pause") {
-                    RecorderHub.send(ctx, if (paused) RecorderHub.ACTION_RESUME else RecorderHub.ACTION_PAUSE)
-                }
-                StopButton(pulsing = !paused) { RecorderHub.send(ctx, RecorderHub.ACTION_STOP) }
-                RoundIcon(Icons.Filled.Flag, "Bookmark", enabled = !paused) { RecorderHub.send(ctx, RecorderHub.ACTION_BOOKMARK) }
-            }
-        }
+        RecordControls(state = state, onStart = onStart, onDiscard = { confirmDiscard = true })
         Spacer(Modifier.height(18.dp))
         val last = state.lastSavedId?.let { id -> library.firstOrNull { it.id == id } }
         Box(Modifier.height(64.dp)) {
@@ -206,33 +210,100 @@ fun RecordScreen(state: RecState, onStart: () -> Unit, onOpen: (String) -> Unit)
     }
 }
 
-@Composable
-private fun RecordButton(onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(88.dp)
-            .border(3.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f), CircleShape)
-            .padding(9.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary)
-            .clickable(onClick = onClick),
-    )
-}
+private val QUICK_LABELS = listOf("Important", "Question", "Follow up", "Idea", "Decision")
 
+/**
+ * One button that morphs: a red circle (record) becomes a rounded square (stop), while
+ * Discard / Pause and Bookmark slide in beside it. Long-press Bookmark for quick labels.
+ */
 @Composable
-private fun StopButton(pulsing: Boolean, onClick: () -> Unit) {
+private fun RecordControls(state: RecState, onStart: () -> Unit, onDiscard: () -> Unit) {
+    val ctx = LocalContext.current
+    val view = LocalView.current
+    val active = state.active
+    val paused = state.status == RecStatus.PAUSED
+    val saving = state.status == RecStatus.SAVING
+    val inner by animateDpAsState(if (active || saving) 30.dp else 66.dp, spring(dampingRatio = 0.6f, stiffness = 400f), label = "inner")
+    val corner by animateDpAsState(if (active || saving) 8.dp else 33.dp, spring(dampingRatio = 0.7f, stiffness = 400f), label = "corner")
     val t = rememberInfiniteTransition(label = "pulse")
-    val s by t.animateFloat(1f, 1.08f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "s")
-    Box(
-        Modifier
-            .size(88.dp)
-            .scale(if (pulsing) s else 1f)
-            .border(3.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f), CircleShape)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.size(30.dp).clip(RoundedCornerShape(7.dp)).background(MaterialTheme.colorScheme.primary))
+    val pulse by t.animateFloat(1f, 1.07f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "p")
+    var labelsOpen by remember { mutableStateOf(false) }
+
+    Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(96.dp)) {
+        AnimatedVisibility(visible = active, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
+            Row {
+                RoundIcon(Icons.Filled.Close, "Discard recording") { Haptics.perform(view, Haptics.Kind.REJECT); onDiscard() }
+                Spacer(Modifier.width(18.dp))
+                RoundIcon(if (paused) Icons.Filled.Mic else Icons.Filled.Pause, if (paused) "Resume" else "Pause") {
+                    Haptics.perform(view, Haptics.Kind.TICK)
+                    RecorderHub.send(ctx, if (paused) RecorderHub.ACTION_RESUME else RecorderHub.ACTION_PAUSE)
+                }
+                Spacer(Modifier.width(18.dp))
+            }
+        }
+        Box(
+            Modifier
+                .size(88.dp)
+                .scale(if (active && !paused) pulse else 1f)
+                .border(3.dp, if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f), CircleShape)
+                .clip(CircleShape)
+                .clickable(enabled = !saving, role = Role.Button, onClickLabel = if (active) "Stop and save" else "Start recording") {
+                    if (active) {
+                        Haptics.perform(view, Haptics.Kind.STOP)
+                        RecorderHub.send(ctx, RecorderHub.ACTION_STOP)
+                    } else {
+                        Haptics.perform(view, Haptics.Kind.START)
+                        onStart()
+                    }
+                }
+                .semantics { contentDescription = if (active) "Stop and save" else if (saving) "Saving" else "Record" },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (saving) CircularProgressIndicator(Modifier.size(40.dp))
+            else Box(Modifier.size(inner).clip(RoundedCornerShape(corner)).background(MaterialTheme.colorScheme.primary))
+        }
+        AnimatedVisibility(visible = active, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
+            Row {
+                Spacer(Modifier.width(18.dp))
+                Box {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .combinedClickable(
+                                enabled = !paused,
+                                onClickLabel = "Add bookmark",
+                                onLongClickLabel = "Add labelled bookmark",
+                                onClick = { Haptics.perform(view, Haptics.Kind.MARK); RecorderHub.send(ctx, RecorderHub.ACTION_BOOKMARK) },
+                                onLongClick = { Haptics.perform(view, Haptics.Kind.TICK); labelsOpen = true },
+                            ),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Flag, "Bookmark", tint = if (paused) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.secondary)
+                        }
+                    }
+                    DropdownMenu(expanded = labelsOpen, onDismissRequest = { labelsOpen = false }) {
+                        QUICK_LABELS.forEach { l ->
+                            DropdownMenuItem(text = { Text(l) }, leadingIcon = { Icon(Icons.Filled.Flag, null) }, onClick = {
+                                labelsOpen = false
+                                Haptics.perform(view, Haptics.Kind.MARK)
+                                RecorderHub.send(ctx, RecorderHub.ACTION_BOOKMARK, l)
+                            })
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (active) {
+        Text(
+            "Tap ⚑ to bookmark · hold for a label",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }
 

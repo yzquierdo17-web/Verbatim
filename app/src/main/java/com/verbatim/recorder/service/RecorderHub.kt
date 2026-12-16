@@ -15,6 +15,7 @@ data class RecState(
     val level: Float = 0f,
     val live: List<Float> = emptyList(),
     val bookmarks: List<Long> = emptyList(),
+    val bookmarkLabels: List<String> = emptyList(),
     val saveProgress: Float = 0f,
     val lastSavedId: String? = null,
     val error: String? = null,
@@ -55,9 +56,11 @@ object RecorderHub {
         )
     }
 
-    fun send(context: Context, action: String) {
+    const val EXTRA_LABEL = "label"
+
+    fun send(context: Context, action: String, label: String? = null) {
         if (!state.value.active) return
-        context.startService(Intent(context, RecordingService::class.java).setAction(action))
+        context.startService(Intent(context, RecordingService::class.java).setAction(action).putExtra(EXTRA_LABEL, label))
     }
 
     fun clearLastSaved() {

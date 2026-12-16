@@ -1,0 +1,230 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
+package com.verbatim.recorder.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.verbatim.recorder.Graph
+import com.verbatim.recorder.audio.Preset
+import com.verbatim.recorder.transcribe.Transcriber
+
+/** First-run setup: what Verbatim does, permissions, default preset, transcription check. */
+@Composable
+fun Onboarding(onDone: () -> Unit) {
+    var step by rememberSaveable { mutableIntStateOf(0) }
+    val last = 3
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                repeat(last + 1) { i ->
+                    Box(
+                        Modifier.padding(horizontal = 4.dp).size(if (i == step) 22.dp else 8.dp, 8.dp).clip(CircleShape)
+                            .background(if (i <= step) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                    )
+                }
+            }
+            AnimatedContent(
+                targetState = step,
+                transitionSpec = {
+                    val dir = if (targetState > initialState) 1 else -1
+                    (slideInHorizontally { it * dir / 3 } + fadeIn()) togetherWith (slideOutHorizontally { -it * dir / 3 } + fadeOut())
+                },
+                modifier = Modifier.weight(1f),
+                label = "onboarding",
+            ) { s ->
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+                    when (s) {
+                        0 -> WelcomeStep()
+                        1 -> PermissionStep()
+                        2 -> PresetStep()
+                        else -> TranscriptionStep()
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (step > 0) TextButton(onClick = { step-- }) { Text("Back") } else TextButton(onClick = onDone) { Text("Skip") }
+                Spacer(Modifier.weight(1f))
+                Button(onClick = { if (step < last) step++ else onDone() }) { Text(if (step < last) "Next" else "Start recording") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Feature(icon: ImageVector, title: String, body: String) {
+    Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(40.dp)) {
+            Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)) }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun WelcomeStep() {
+    Icon(Icons.Filled.GraphicEq, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
+    Spacer(Modifier.height(16.dp))
+    Text("Welcome to Verbatim", style = MaterialTheme.typography.headlineMedium)
+    Text("A recorder that never loses a word.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Spacer(Modifier.height(20.dp))
+    Feature(Icons.Filled.Shield, "Crash-proof", "Audio is saved every second, so a crash or dead battery never costs you a recording.")
+    Feature(Icons.Filled.Subtitles, "Searchable transcripts", "Timestamped text with speakers, made on your phone.")
+    Feature(Icons.Filled.AutoAwesome, "Summaries & answers", "Key points, action items, and answers to questions about any recording.")
+    Feature(Icons.Filled.Lock, "Private", "No account, no ads, nothing uploaded unless you turn on backup.")
+}
+
+@Composable
+private fun PermissionStep() {
+    val ctx = LocalContext.current
+    fun granted(p: String) = ContextCompat.checkSelfPermission(ctx, p) == PackageManager.PERMISSION_GRANTED
+    var mic by remember { mutableStateOf(granted(Manifest.permission.RECORD_AUDIO)) }
+    var notif by remember { mutableStateOf(Build.VERSION.SDK_INT < 33 || granted(Manifest.permission.POST_NOTIFICATIONS)) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+        res[Manifest.permission.RECORD_AUDIO]?.let { mic = it || mic }
+        res[Manifest.permission.POST_NOTIFICATIONS]?.let { notif = it || notif }
+    }
+    Text("Two quick permissions", style = MaterialTheme.typography.headlineMedium)
+    Spacer(Modifier.height(16.dp))
+    PermissionRow(Icons.Filled.Mic, "Microphone", "To record. Only used while you're recording.", mic)
+    PermissionRow(Icons.Filled.Notifications, "Notifications", "Shows the recording timer and Pause / Bookmark / Stop controls.", notif)
+    Spacer(Modifier.height(16.dp))
+    if (!mic || !notif) {
+        Button(onClick = {
+            launcher.launch(buildList {
+                add(Manifest.permission.RECORD_AUDIO)
+                if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+            }.toTypedArray())
+        }, modifier = Modifier.fillMaxWidth()) { Text("Allow") }
+    } else {
+        Text("All set.", color = VColors.Good)
+    }
+}
+
+@Composable
+private fun PermissionRow(icon: ImageVector, title: String, body: String, ok: Boolean) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (ok) Icon(Icons.Filled.CheckCircle, "Granted", tint = VColors.Good)
+    }
+}
+
+@Composable
+private fun PresetStep() {
+    val preset by Graph.settings.preset.collectAsStateWithLifecycle()
+    Text("What will you record most?", style = MaterialTheme.typography.headlineMedium)
+    Text("Sets quality, mic and noise reduction. Change it any time from the record screen.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Spacer(Modifier.height(16.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Preset.entries.forEach { p ->
+            FilterChip(
+                selected = preset == p.name,
+                onClick = { Graph.settings.applyPreset(p) },
+                label = { Text(p.label) },
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer),
+            )
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    Preset.entries.firstOrNull { it.name == preset }?.let {
+        Text(it.description, style = MaterialTheme.typography.bodyLarge)
+        Text(it.config.summary(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun TranscriptionStep() {
+    val ctx = LocalContext.current
+    val reason = remember { Transcriber.unsupportedReason(ctx) }
+    val live by Graph.settings.liveTranscribe.collectAsStateWithLifecycle()
+    Text("Transcription", style = MaterialTheme.typography.headlineMedium)
+    Spacer(Modifier.height(12.dp))
+    if (reason == null) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.CheckCircle, null, tint = VColors.Good)
+            Spacer(Modifier.width(8.dp))
+            Text("Your phone can transcribe offline.", style = MaterialTheme.typography.bodyLarge)
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("Show live captions while recording?", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = live, onClick = { Graph.settings.setLiveTranscribe(true) }, label = { Text("Yes") })
+            FilterChip(selected = !live, onClick = { Graph.settings.setLiveTranscribe(false) }, label = { Text("Not now") })
+        }
+    } else {
+        Text(reason, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Start)
+        Spacer(Modifier.height(8.dp))
+        Text("Everything else works normally, and you can transcribe later once the speech model is installed.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton(onClick = {
+            runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS)) }
+        }, modifier = Modifier.padding(top = 12.dp)) { Text("Open phone settings") }
+    }
+}

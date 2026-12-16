@@ -50,6 +50,51 @@ class Settings(context: Context) {
     val splitMinutes: StateFlow<Int> = _splitMinutes
     fun setSplitMinutes(v: Int) { _splitMinutes.value = v; prefs.edit().putInt("split_minutes", v).apply() }
 
+    private fun intFlow(key: String, def: Int) = MutableStateFlow(prefs.getInt(key, def))
+    private fun setInt(flow: MutableStateFlow<Int>, key: String, v: Int) { flow.value = v; prefs.edit().putInt(key, v).apply() }
+    private fun strFlow(key: String, def: String) = MutableStateFlow(prefs.getString(key, def) ?: def)
+    private fun setStr(flow: MutableStateFlow<String>, key: String, v: String) { flow.value = v; prefs.edit().putString(key, v).apply() }
+
+    // Appearance
+    private val _themeMode = strFlow("theme_mode", "dark") // system | dark | light
+    val themeMode: StateFlow<String> = _themeMode
+    fun setThemeMode(v: String) = setStr(_themeMode, "theme_mode", v)
+    private val _dynamicColor = boolFlow("dynamic_color", false)
+    val dynamicColor: StateFlow<Boolean> = _dynamicColor
+    fun setDynamicColor(v: Boolean) = setBool(_dynamicColor, "dynamic_color", v)
+    private val _accent = intFlow("accent", 0)
+    val accent: StateFlow<Int> = _accent
+    fun setAccent(v: Int) = setInt(_accent, "accent", v)
+    private val _haptics = boolFlow("haptics", true)
+    val haptics: StateFlow<Boolean> = _haptics
+    fun setHaptics(v: Boolean) = setBool(_haptics, "haptics", v)
+
+    // Privacy
+    private val _appLock = boolFlow("app_lock", false)
+    val appLock: StateFlow<Boolean> = _appLock
+    fun setAppLock(v: Boolean) = setBool(_appLock, "app_lock", v)
+
+    // First run
+    private val _onboarded = boolFlow("onboarded", false)
+    val onboarded: StateFlow<Boolean> = _onboarded
+    fun setOnboarded(v: Boolean) = setBool(_onboarded, "onboarded", v)
+
+    // Library view
+    private val _sortBy = strFlow("sort_by", "date") // date | duration | name | size
+    val sortBy: StateFlow<String> = _sortBy
+    fun setSortBy(v: String) = setStr(_sortBy, "sort_by", v)
+    private val _sortAsc = boolFlow("sort_asc", false)
+    val sortAsc: StateFlow<Boolean> = _sortAsc
+    fun setSortAsc(v: Boolean) = setBool(_sortAsc, "sort_asc", v)
+    private val _compact = boolFlow("compact", false)
+    val compact: StateFlow<Boolean> = _compact
+    fun setCompact(v: Boolean) = setBool(_compact, "compact", v)
+
+    // Storage
+    private val _autoDeleteDays = intFlow("auto_delete_days", 0)
+    val autoDeleteDays: StateFlow<Int> = _autoDeleteDays
+    fun setAutoDeleteDays(v: Int) = setInt(_autoDeleteDays, "auto_delete_days", v)
+
     private fun readConfig(): RecordingConfig =
         prefs.getString(K_CONFIG, null)?.let {
             runCatching { json.decodeFromString(RecordingConfig.serializer(), it) }.getOrNull()

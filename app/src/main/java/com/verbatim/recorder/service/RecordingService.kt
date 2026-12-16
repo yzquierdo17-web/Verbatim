@@ -63,7 +63,7 @@ class RecordingService : Service() {
             RecorderHub.ACTION_PAUSE -> setPaused(true)
             RecorderHub.ACTION_RESUME -> setPaused(false)
             RecorderHub.ACTION_TOGGLE_PAUSE -> setPaused(hub.value.status == RecStatus.RECORDING)
-            RecorderHub.ACTION_BOOKMARK -> bookmark()
+            RecorderHub.ACTION_BOOKMARK -> bookmark(intent.getStringExtra(RecorderHub.EXTRA_LABEL).orEmpty())
             RecorderHub.ACTION_STOP -> stopRecording(save = true)
             RecorderHub.ACTION_DISCARD -> stopRecording(save = false)
         }
@@ -167,7 +167,7 @@ class RecordingService : Service() {
         RecorderHub.activeId = next.id
         meta = next
         partStartMs = elapsed
-        hub.value = hub.value.copy(bookmarks = emptyList(), liveSegments = emptyList())
+        hub.value = hub.value.copy(bookmarks = emptyList(), bookmarkLabels = emptyList(), liveSegments = emptyList())
         scope.launch { saveLock.withLock { runCatching { Finalizer.finalize(this@RecordingService, finished, oldPeaks) } } }
     }
 
@@ -179,14 +179,15 @@ class RecordingService : Service() {
         WidgetUpdater.update(this)
     }
 
-    private fun bookmark() {
+    private fun bookmark(label: String) {
         val r = recorder ?: return
         val m = meta ?: return
         val ms = r.elapsedMs() - partStartMs
-        val updated = m.copy(bookmarks = m.bookmarks + ms)
+        val labels = m.bookmarkLabels + List((m.bookmarks.size - m.bookmarkLabels.size).coerceAtLeast(0)) { "" }
+        val updated = m.copy(bookmarks = m.bookmarks + ms, bookmarkLabels = labels + label)
         meta = updated
         runCatching { Finalizer.writeMeta(updated) } // crash-safe bookmarks
-        hub.value = hub.value.copy(bookmarks = updated.bookmarks)
+        hub.value = hub.value.copy(bookmarks = updated.bookmarks, bookmarkLabels = updated.bookmarkLabels)
     }
 
     @Synchronized

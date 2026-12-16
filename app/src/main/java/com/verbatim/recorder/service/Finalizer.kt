@@ -24,6 +24,8 @@ data class PartialMeta(
     val createdAt: Long,
     val config: RecordingConfig,
     val bookmarks: List<Long> = emptyList(),
+    /** Label for each entry in [bookmarks] ("" = unnamed). */
+    val bookmarkLabels: List<String> = emptyList(),
     val segments: List<TranscriptSegment> = emptyList(),
 )
 
@@ -75,7 +77,7 @@ object Finalizer {
             channels = ch,
             bitrateKbps = if (format == AudioFormatType.WAV) 0 else cfg.bitrateKbps,
             preset = meta.preset,
-            bookmarks = meta.bookmarks.map { Bookmark(it) },
+            bookmarks = meta.bookmarks.mapIndexed { i, ms -> Bookmark(ms, meta.bookmarkLabels.getOrNull(i).orEmpty()) },
             segments = meta.segments,
             transcript = if (meta.segments.isEmpty()) null else Transcriber.plainText(meta.segments) { "Speaker ${it + 1}" },
         )

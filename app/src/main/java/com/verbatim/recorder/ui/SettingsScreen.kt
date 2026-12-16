@@ -56,6 +56,8 @@ fun SettingsScreen() {
             Text("Recording in progress: changes apply to the next recording.", style = MaterialTheme.typography.bodySmall, color = VColors.Warn)
         }
 
+        AppearanceSection { c -> Card(c) }
+
         SectionLabel("Format")
         Card {
             val formats = AudioFormatType.entries.filter { it.encodable }
@@ -143,6 +145,8 @@ fun SettingsScreen() {
         ScheduleSection { c -> Card(c) }
         DriveSection { c -> Card(c) }
 
+        PrivacySection { c -> Card(c) }
+
         SectionLabel("Storage & safety")
         Card {
             SwitchRow("Back up to Recordings folder", "Copies every new recording to Recordings › Verbatim, so it survives even if the app is removed", autoBackup) { s.setAutoBackup(it) }
@@ -150,12 +154,16 @@ fun SettingsScreen() {
             SwitchRow("Keep screen on", "While recording with the app open", keepOn) { s.setKeepScreenOn(it) }
             Divider()
             Hint("${items.count { it.trashedAt == null }} recordings · ${formatSize(storage)} used. Crashed or interrupted recordings are recovered automatically.")
+            Divider()
+            StorageRow()
         }
 
         SectionLabel("About")
         Card {
             Text("Verbatim ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyLarge)
             Hint("No ads, no account, no tracking. Recording and transcription happen entirely on your phone.")
+            Divider()
+            AboutExtras()
         }
         Spacer(Modifier.height(32.dp))
     }

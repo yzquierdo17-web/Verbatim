@@ -2,7 +2,15 @@ package com.verbatim.recorder.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -230,3 +238,95 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     )
 }
 
+
+/**
+ * Player waveform with pinch-to-zoom. When zoomed, the visible window follows the
+ * playhead. Tap or drag to seek; works with TalkBack as an adjustable slider.
+ */
+@Composable
+fun ZoomWaveform(
+    peaks: ByteArray,
+    progress: Float,
+    markers: List<Float>,
+    zoom: Float,
+    onZoom: (Float) -> Unit,
+    onSeek: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    durationMs: Long = 0,
+) {
+    val seek by rememberUpdatedState(onSeek)
+    val zoomCb by rememberUpdatedState(onZoom)
+    val window = (1f / zoom).coerceIn(0.02f, 1f)
+    val start = (progress - window / 2).coerceIn(0f, 1f - window)
+    val startState by rememberUpdatedState(start)
+    val windowState by rememberUpdatedState(window)
+    val played = MaterialTheme.colorScheme.primary
+    val unplayed = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+    val marker = MaterialTheme.colorScheme.secondary
+    val head = MaterialTheme.colorScheme.onSurface
+    Canvas(
+        modifier
+            .semantics {
+                contentDescription = "Playback position"
+                stateDescription = formatDuration((progress * durationMs).toLong())
+                progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
+                setProgress { v -> seek(v.coerceIn(0f, 1f)); true }
+            }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    fun toFraction(x: Float) = (startState + (x / size.width) * windowState).coerceIn(0f, 1f)
+                    seek(toFraction(down.position.x))
+                    var lastDist = 0f
+                    var pinching = false
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val pressed = ev.changes.filter { it.pressed }
+                        if (pressed.isEmpty()) break
+                        if (pressed.size >= 2) {
+                            val d = (pressed[0].position - pressed[1].position).getDistance()
+                            if (lastDist > 0f && d > 0f) zoomCb(d / lastDist)
+                            lastDist = d
+                            pinching = true
+                            ev.changes.forEach { it.consume() }
+                        } else if (!pinching) {
+                            seek(toFraction(pressed[0].position.x))
+                            pressed[0].consume()
+                        }
+                    }
+                }
+            }
+    ) {
+        val step = 3.dp.toPx()
+        val bars = (size.width / step).toInt().coerceAtLeast(1)
+        val mid = size.height / 2
+        val n = peaks.size
+        for (b in 0 until bars) {
+            val f0 = start + window * b / bars
+            val f1 = start + window * (b + 1) / bars
+            var v = 0.04f
+            if (n > 0) {
+                val from = (f0 * n).toInt().coerceIn(0, n - 1)
+                val to = max(from + 1, (f1 * n).toInt()).coerceAtMost(n)
+                var m = 0
+                for (k in from until to) m = max(m, peaks[k].toInt() and 0xff)
+                v = max(0.04f, sqrt(m / 255f))
+            }
+            val h = v * size.height * 0.92f
+            drawRoundRect(
+                color = if (f0 <= progress) played else unplayed,
+                topLeft = Offset(b * step, mid - h / 2),
+                size = Size(step * 0.6f, h),
+                cornerRadius = CornerRadius(step * 0.3f),
+            )
+        }
+        markers.forEach { m ->
+            if (m < start || m > start + window) return@forEach
+            val x = (m - start) / window * size.width
+            drawLine(marker, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.5.dp.toPx())
+            drawCircle(marker, radius = 3.5.dp.toPx(), center = Offset(x, 3.5.dp.toPx()))
+        }
+        val x = ((progress - start) / window).coerceIn(0f, 1f) * size.width
+        drawLine(head, Offset(x, 0f), Offset(x, size.height), strokeWidth = 2.dp.toPx())
+    }
+}

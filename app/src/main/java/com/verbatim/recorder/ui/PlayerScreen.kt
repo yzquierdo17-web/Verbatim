@@ -1,8 +1,40 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 
 package com.verbatim.recorder.ui
 
 import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material.icons.filled.ZoomOut
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import com.verbatim.recorder.insights.Ask
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -114,9 +146,26 @@ import kotlinx.coroutines.withContext
 
 private val SPEEDS = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 0.5f)
 
+private sealed interface PItem {
+    data object Header : PItem
+    data object Wave : PItem
+    data object Controls : PItem
+    data object BookmarksTitle : PItem
+    data class Mark(val index: Int, val b: Bookmark) : PItem
+    data object Summary : PItem
+    data object AskCard : PItem
+    data object TranscriptTitle : PItem
+    data class Line(val index: Int, val s: TranscriptSegment) : PItem
+    data object TranscriptBody : PItem
+    data object Notes : PItem
+}
+
+private val MARK_LABELS = listOf("Important", "Question", "Follow up", "Idea", "Decision")
+
 @Composable
 fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false) {
     val ctx = LocalContext.current
+    val view = LocalView.current
     val lib = Graph.library
     val all by lib.items.collectAsStateWithLifecycle()
     val rec = all.firstOrNull { it.id == id }
@@ -128,6 +177,7 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false) {
 
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
+    val listState = rememberLazyListState()
     val file = remember(rec.fileName) { lib.file(rec) }
     val peaks = remember(rec.fileName) { lib.peaks(rec.id) ?: ByteArray(0) }
 
@@ -143,12 +193,15 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false) {
 
     var pos by remember(rec.id) { mutableLongStateOf(if (isCurrent) Playback.position() else 0L) }
     val duration = (if (isCurrent) Playback.duration() else 0L).takeIf { it > 0 } ?: rec.durationMs
+    var zoom by rememberSaveable { mutableFloatStateOf(1f) }
 
     var menuOpen by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
     var notes by remember(rec.id) { mutableStateOf(rec.notes) }
     var renameSpeaker by remember { mutableIntStateOf(-1) }
+    var editLine by remember { mutableIntStateOf(-1) }
+    var editMark by remember { mutableIntStateOf(-1) }
 
     var transcribing by remember { mutableStateOf(false) }
     var txProgress by remember { mutableFloatStateOf(0f) }
@@ -157,6 +210,13 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false) {
     val labelSpeakersDefault by Graph.settings.labelSpeakers.collectAsStateWithLifecycle()
     var labelSpeakers by remember { mutableStateOf(labelSpeakersDefault) }
     var summarizing by remember { mutableStateOf<String?>(null) }
+
+    var follow by rememberSaveable { mutableStateOf(true) }
+    var findQuery by rememberSaveable { mutableStateOf("") }
+    var findIndex by remember { mutableIntStateOf(0) }
+    var question by rememberSaveable { mutableStateOf("") }
+    var asking by remember { mutableStateOf(false) }
+    var answer by remember(rec.id) { mutableStateOf<Ask.Answer?>(null) }
 
     LaunchedEffect(isCurrent) {
         while (isCurrent) {
@@ -181,10 +241,48 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false) {
         }
     }
     fun toggle() {
-        if (isCurrent) Playback.toggle()
-        else { ensureLoaded(); Playback.toggle() }
+        Haptics.perform(view, Haptics.Kind.TICK)
+        if (!isCurrent) ensureLoaded()
+        Playback.toggle()
     }
     fun toast(msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+
+    // --- Build the list (lets us scroll straight to any transcript line) -----------------
+    val matches = remember(rec.segments, findQuery) {
+        if (findQuery.isBlank()) emptyList() else rec.segments.indices.filter { rec.segments[it].text.contains(findQuery, ignoreCase = true) }
+    }
+    val items = remember(rec, transcribing) {
+        buildList {
+            add(PItem.Header); add(PItem.Wave); add(PItem.Controls)
+            if (rec.bookmarks.isNotEmpty()) {
+                add(PItem.BookmarksTitle)
+                rec.bookmarks.forEachIndexed { i, b -> add(PItem.Mark(i, b)) }
+            }
+            val hasText = rec.segments.isNotEmpty() || !rec.transcript.isNullOrBlank()
+            if (hasText) { add(PItem.Summary); add(PItem.AskCard) }
+            add(PItem.TranscriptTitle)
+            if (rec.segments.isNotEmpty() && !transcribing) rec.segments.forEachIndexed { i, sg -> add(PItem.Line(i, sg)) }
+            else add(PItem.TranscriptBody)
+            add(PItem.Notes)
+        }
+    }
+    val firstLine = items.indexOfFirst { it is PItem.Line }
+    val currentLine by remember(rec.segments) { derivedStateOf { rec.segments.indexOfLast { pos >= it.startMs } } }
+
+    // Follow along: keep the current line in view while playing (pauses while you scroll)
+    LaunchedEffect(currentLine, follow, playing) {
+        if (follow && playing && currentLine >= 0 && firstLine >= 0 && !listState.isScrollInProgress) {
+            val target = firstLine + currentLine
+            val visible = listState.layoutInfo.visibleItemsInfo
+            val inView = visible.any { it.index == target } && visible.lastOrNull()?.index != target
+            if (!inView) listState.animateScrollToItem(target, scrollOffset = -240)
+        }
+    }
+    fun jumpToMatch(i: Int) {
+        if (matches.isEmpty() || firstLine < 0) return
+        findIndex = (i + matches.size) % matches.size
+        scope.launch { listState.animateScrollToItem(firstLine + matches[findIndex], scrollOffset = -200) }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -194,9 +292,18 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false) {
                 navigationIcon = {
                     if (!embedded) IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 },
-                title = {},
+                title = {
+                    // Title appears in the bar once the header scrolls away
+                    val showTitle by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+                    AnimatedVisibility(showTitle, enter = fadeIn(), exit = fadeOut()) {
+                        Text(rec.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                    }
+                },
                 actions = {
-                    IconButton(onClick = { lib.update(rec.id) { it.copy(starred = !it.starred) } }) {
+                    if (isCurrent || playing) {
+                        IconButton(onClick = { toggle() }) { Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play") }
+                    }
+                    IconButton(onClick = { lib.update(rec.id) { it.copy(starred = !it.starred) }; Haptics.perform(view, Haptics.Kind.TICK) }) {
                         Icon(
                             if (rec.starred) Icons.Filled.Star else Icons.Filled.StarBorder, "Star",
                             tint = if (rec.starred) VColors.Warn else MaterialTheme.colorScheme.onSurface,
@@ -216,6 +323,16 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false) {
                             DropdownMenuItem(text = { Text("Trim or cut") }, leadingIcon = { Icon(Icons.Filled.ContentCut, null) }, onClick = { menuOpen = false; Playback.pause(); dialog = "edit" })
                             DropdownMenuItem(text = { Text("Export notes & transcript") }, leadingIcon = { Icon(Icons.Filled.Description, null) }, onClick = { menuOpen = false; dialog = "export" })
                             DropdownMenuItem(
+                                text = { Text(if (rec.isPrivate) "Remove from Private" else "Move to Private") },
+                                leadingIcon = { Icon(Icons.Filled.Lock, null) },
+                                onClick = {
+                                    menuOpen = false
+                                    val p = !rec.isPrivate
+                                    lib.update(rec.id) { it.copy(isPrivate = p) }
+                                    UndoBus.show(if (p) "Moved to Private" else "Removed from Private") { lib.update(rec.id) { it.copy(isPrivate = !p) } }
+                                },
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Save copy to phone") },
                                 leadingIcon = { Icon(Icons.Filled.SaveAlt, null) },
                                 onClick = {
@@ -230,7 +347,14 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false) {
                             DropdownMenuItem(
                                 text = { Text("Move to trash", color = MaterialTheme.colorScheme.error) },
                                 leadingIcon = { Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.error) },
-                                onClick = { menuOpen = false; dialog = "delete" },
+                                onClick = {
+                                    menuOpen = false
+                                    Playback.unloadIf(rec.id)
+                                    lib.trash(rec.id)
+                                    val rid = rec.id
+                                    UndoBus.show("Moved to trash") { lib.restore(rid) }
+                                    onClose()
+                                },
                             )
                         }
                     }
@@ -238,299 +362,409 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false) {
             )
         },
     ) { pad ->
-        Column(
-            Modifier
-                .padding(pad)
-                .fillMaxSize()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.padding(pad).fillMaxSize().imePadding(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (rec.color > 0) {
-                    Box(Modifier.size(12.dp).clip(CircleShape).background(Color(LABEL_COLORS[rec.color])))
-                    Spacer(Modifier.width(10.dp))
-                }
-                Text(
-                    rec.title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable { dialog = "rename" },
-                )
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                listOf(
-                    formatDateTime(rec.createdAt),
-                    rec.extension.uppercase(),
-                    if (rec.sampleRate > 0) "${rec.sampleRate / 1000.0} kHz".replace(".0 kHz", " kHz") else null,
-                    if (rec.channels == 2) "Stereo" else "Mono",
-                    formatSize(rec.sizeBytes),
-                    rec.folder.takeIf { it.isNotBlank() },
-                ).filterNotNull().joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            TagRow(rec)
-            busy?.let {
-                Spacer(Modifier.height(10.dp))
-                Text(it, style = MaterialTheme.typography.labelMedium)
-                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
-            }
-
-            Spacer(Modifier.height(20.dp))
-            val markers = buildList {
-                if (duration > 0) {
-                    rec.bookmarks.forEach { add(it.ms.toFloat() / duration) }
-                    loopA?.let { if (isCurrent) add(it.toFloat() / duration) }
-                    loopB?.let { if (isCurrent) add(it.toFloat() / duration) }
-                }
-            }
-            SeekWaveform(
-                peaks = peaks,
-                progress = if (duration > 0) pos.toFloat() / duration else 0f,
-                markers = markers,
-                onSeek = { f -> seek((f * duration).toLong()) },
-                modifier = Modifier.fillMaxWidth().height(96.dp),
-            )
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                Text(formatDuration(pos), style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono))
-                Spacer(Modifier.weight(1f))
-                Text("-" + formatDuration((duration - pos).coerceAtLeast(0)), style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-
-            Spacer(Modifier.height(14.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                AssistChip(
-                    onClick = { Playback.setSpeed(SPEEDS[(SPEEDS.indexOf(speed).coerceAtLeast(0) + 1) % SPEEDS.size]) },
-                    label = { Text("${speed}×".replace(".0×", "×"), style = MaterialTheme.typography.labelLarge.copy(fontFamily = Mono)) },
-                )
-                IconButton(onClick = { seek(pos - 10_000) }, modifier = Modifier.size(52.dp)) { Icon(Icons.Filled.Replay10, "Back 10 seconds", Modifier.size(30.dp)) }
-                FilledIconButton(
-                    onClick = { toggle() },
-                    modifier = Modifier.size(72.dp),
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primary),
-                ) {
-                    Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play", Modifier.size(38.dp))
-                }
-                IconButton(onClick = { seek(pos + 30_000) }, modifier = Modifier.size(52.dp)) { Icon(Icons.Filled.Forward30, "Forward 30 seconds", Modifier.size(30.dp)) }
-                AssistChip(
-                    onClick = { lib.update(rec.id) { it.copy(bookmarks = (it.bookmarks + Bookmark(pos)).sortedBy { b -> b.ms }) } },
-                    label = { Text("Mark") },
-                    leadingIcon = { Icon(Icons.Filled.Flag, null, Modifier.size(16.dp)) },
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                val chipColors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer)
-                FilterChip(selected = boost, onClick = { ensureLoaded(); Playback.setVoiceBoost(!boost) }, label = { Text("Voice boost") }, colors = chipColors)
-                FilterChip(selected = skip, onClick = { Playback.setSkipSilence(!skip) }, label = { Text("Skip silence") }, colors = chipColors)
-                FilterChip(
-                    selected = isCurrent && loopA != null,
-                    onClick = { ensureLoaded(); if (loopA != null) Playback.clearLoop() else Playback.setLoopA(pos) },
-                    label = { Text(if (isCurrent && loopA != null) "A ${formatDuration(loopA!!)}" else "Loop A") },
-                    colors = chipColors,
-                )
-                FilterChip(
-                    selected = isCurrent && loopB != null,
-                    enabled = isCurrent && loopA != null,
-                    onClick = { if (loopB != null) Playback.clearLoop() else Playback.setLoopB(pos) },
-                    label = { Text(if (isCurrent && loopB != null) "B ${formatDuration(loopB!!)}" else "Loop B") },
-                    colors = chipColors,
-                )
-            }
-
-            if (rec.bookmarks.isNotEmpty()) {
-                SectionLabel("Bookmarks")
-                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Column {
-                        rec.bookmarks.forEachIndexed { i, b ->
-                            if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            Surface(onClick = { seek(b.ms) }, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Filled.Flag, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(formatDuration(b.ms), style = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono))
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(b.label.ifBlank { "Bookmark ${i + 1}" }, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                                    IconButton(onClick = { lib.update(rec.id) { it.copy(bookmarks = it.bookmarks - b) } }) {
-                                        Icon(Icons.Filled.Close, "Remove bookmark", Modifier.size(18.dp))
-                                    }
-                                }
+            items(items, key = { k -> when (k) { is PItem.Line -> "line${k.index}"; is PItem.Mark -> "mark${k.index}"; else -> k.toString() } }) { item ->
+                when (item) {
+                    PItem.Header -> Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (rec.color > 0) {
+                                Box(Modifier.size(12.dp).clip(CircleShape).background(Color(LABEL_COLORS[rec.color])))
+                                Spacer(Modifier.width(10.dp))
                             }
+                            Text(
+                                rec.title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.clickable(onClickLabel = "Rename") { dialog = "rename" },
+                            )
+                            if (rec.isPrivate) { Spacer(Modifier.width(8.dp)); Icon(Icons.Filled.Lock, "Private", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
-                    }
-                }
-            }
-
-            // --- Summary & action items --------------------------------------------------
-            val hasText = rec.segments.isNotEmpty() || !rec.transcript.isNullOrBlank()
-            if (hasText) {
-                SectionLabel("Summary")
-                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        if (rec.summary.isEmpty()) {
-                            Text("No summary yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        } else {
-                            rec.summary.forEach { line ->
-                                Row(Modifier.padding(vertical = 3.dp)) {
-                                    Text("•", color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(16.dp))
-                                    Text(line, style = MaterialTheme.typography.bodyMedium)
-                                }
-                            }
-                        }
-                        if (rec.actionItems.isNotEmpty()) {
-                            Text("Action items", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-                            rec.actionItems.forEach { a ->
-                                Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
-                                    Icon(Icons.Filled.CheckBoxOutlineBlank, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp).padding(top = 2.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(a, style = MaterialTheme.typography.bodyMedium)
-                                }
-                            }
-                        }
-                        if (rec.keywords.isNotEmpty()) {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 10.dp)) {
-                                rec.keywords.take(6).forEach { k ->
-                                    Text(
-                                        "#$k", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier.padding(vertical = 2.dp),
-                                    )
-                                }
-                            }
-                        }
-                        summarizing?.let {
-                            Text(it, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 10.dp))
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            listOf(
+                                formatDateTime(rec.createdAt),
+                                rec.extension.uppercase(),
+                                if (rec.sampleRate > 0) "${rec.sampleRate / 1000.0} kHz".replace(".0 kHz", " kHz") else null,
+                                if (rec.channels == 2) "Stereo" else "Mono",
+                                formatSize(rec.sizeBytes),
+                                rec.folder.takeIf { it.isNotBlank() },
+                            ).filterNotNull().joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TagRow(rec)
+                        busy?.let {
+                            Spacer(Modifier.height(10.dp))
+                            Text(it, style = MaterialTheme.typography.labelMedium)
                             LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
                         }
-                        if (summarizing == null) {
-                            TextButton(onClick = {
-                                summarizing = "Summarising…"
-                                scope.launch {
-                                    try {
-                                        val engine = Processing.summarize(ctx, rec.id) { s -> summarizing = s }
-                                        toast("Summary by $engine")
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: Exception) {
-                                        toast(e.message ?: "Couldn't summarise")
-                                    } finally {
-                                        summarizing = null
-                                    }
+                    }
+
+                    PItem.Wave -> Column(Modifier.padding(top = 18.dp)) {
+                        val markers = buildList {
+                            if (duration > 0) {
+                                rec.bookmarks.forEach { add(it.ms.toFloat() / duration) }
+                                if (isCurrent) { loopA?.let { add(it.toFloat() / duration) }; loopB?.let { add(it.toFloat() / duration) } }
+                            }
+                        }
+                        ZoomWaveform(
+                            peaks = peaks,
+                            progress = if (duration > 0) pos.toFloat() / duration else 0f,
+                            markers = markers,
+                            zoom = zoom,
+                            onZoom = { z -> zoom = (zoom * z).coerceIn(1f, 32f) },
+                            onSeek = { f -> seek((f * duration).toLong()) },
+                            durationMs = duration,
+                            modifier = Modifier.fillMaxWidth().height(100.dp),
+                        )
+                        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(formatDuration(pos), style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono))
+                            Spacer(Modifier.weight(1f))
+                            if (zoom > 1.05f) {
+                                Text("${"%.0f".format(zoom)}× zoom", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.clickable(onClickLabel = "Reset zoom") { zoom = 1f }.padding(horizontal = 8.dp))
+                            }
+                            IconButton(onClick = { zoom = (zoom / 2).coerceAtLeast(1f) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.ZoomOut, "Zoom out", Modifier.size(18.dp)) }
+                            IconButton(onClick = { zoom = (zoom * 2).coerceAtMost(32f) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.ZoomIn, "Zoom in", Modifier.size(18.dp)) }
+                            Spacer(Modifier.width(6.dp))
+                            Text("-" + formatDuration((duration - pos).coerceAtLeast(0)), style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+
+                    PItem.Controls -> Column(Modifier.padding(top = 10.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                            AssistChip(
+                                onClick = { Playback.setSpeed(SPEEDS[(SPEEDS.indexOf(speed).coerceAtLeast(0) + 1) % SPEEDS.size]) },
+                                label = { Text("${speed}×".replace(".0×", "×"), style = MaterialTheme.typography.labelLarge.copy(fontFamily = Mono)) },
+                                modifier = Modifier.semantics { contentDescription = "Playback speed ${speed}x" },
+                            )
+                            IconButton(onClick = { seek(pos - 10_000) }, modifier = Modifier.size(52.dp)) { Icon(Icons.Filled.Replay10, "Back 10 seconds", Modifier.size(30.dp)) }
+                            val playScale by animateFloatAsState(if (playing) 1f else 0.94f, spring(dampingRatio = 0.5f), label = "play")
+                            FilledIconButton(
+                                onClick = { toggle() },
+                                modifier = Modifier.size(72.dp).scale(playScale),
+                                shape = CircleShape,
+                                colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            ) {
+                                Crossfade(playing, label = "playIcon") { p ->
+                                    Icon(if (p) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (p) "Pause" else "Play", Modifier.size(38.dp))
                                 }
-                            }, modifier = Modifier.padding(top = 4.dp)) {
-                                Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
-                                Text(if (rec.summary.isEmpty()) "Summarise" else "Summarise again")
+                            }
+                            IconButton(onClick = { seek(pos + 30_000) }, modifier = Modifier.size(52.dp)) { Icon(Icons.Filled.Forward30, "Forward 30 seconds", Modifier.size(30.dp)) }
+                            AssistChip(
+                                onClick = {
+                                    Haptics.perform(view, Haptics.Kind.MARK)
+                                    lib.update(rec.id) { it.copy(bookmarks = (it.bookmarks + Bookmark(pos)).sortedBy { b -> b.ms }) }
+                                },
+                                label = { Text("Mark") },
+                                leadingIcon = { Icon(Icons.Filled.Flag, null, Modifier.size(16.dp)) },
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            val chipColors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer)
+                            FilterChip(selected = boost, onClick = { ensureLoaded(); Playback.setVoiceBoost(!boost) }, label = { Text("Voice boost") }, colors = chipColors)
+                            FilterChip(selected = skip, onClick = { Playback.setSkipSilence(!skip) }, label = { Text("Skip silence") }, colors = chipColors)
+                            FilterChip(
+                                selected = isCurrent && loopA != null,
+                                onClick = { ensureLoaded(); if (loopA != null) Playback.clearLoop() else Playback.setLoopA(pos) },
+                                label = { Text(if (isCurrent && loopA != null) "A ${formatDuration(loopA!!)}" else "Loop A") },
+                                colors = chipColors,
+                            )
+                            FilterChip(
+                                selected = isCurrent && loopB != null,
+                                enabled = isCurrent && loopA != null,
+                                onClick = { if (loopB != null) Playback.clearLoop() else Playback.setLoopB(pos) },
+                                label = { Text(if (isCurrent && loopB != null) "B ${formatDuration(loopB!!)}" else "Loop B") },
+                                colors = chipColors,
+                            )
+                        }
+                    }
+
+                    PItem.BookmarksTitle -> SectionLabel("Bookmarks")
+
+                    is PItem.Mark -> {
+                        val b = item.b
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(12.dp))
+                                .combinedClickable(onClick = { ensureLoaded(); seek(b.ms) }, onLongClick = { editMark = item.index }, onLongClickLabel = "Rename bookmark"),
+                        ) {
+                            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.Flag, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(10.dp))
+                                Text(formatDuration(b.ms), style = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono))
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    b.label.ifBlank { "Bookmark ${item.index + 1}" },
+                                    color = if (b.label.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IconButton(onClick = { editMark = item.index }) { Icon(Icons.Filled.Edit, "Rename bookmark", Modifier.size(16.dp)) }
+                                IconButton(onClick = {
+                                    lib.update(rec.id) { it.copy(bookmarks = it.bookmarks - b) }
+                                    UndoBus.show("Bookmark removed") { lib.update(rec.id) { it.copy(bookmarks = (it.bookmarks + b).sortedBy { x -> x.ms }) } }
+                                }) { Icon(Icons.Filled.Close, "Remove bookmark", Modifier.size(18.dp)) }
                             }
                         }
                     }
-                }
-            }
 
-            // --- Transcript ----------------------------------------------------------------
-            SectionLabel("Transcript")
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
-                    when {
-                        transcribing -> {
-                            Text("Transcribing on this phone… ${(txProgress * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
-                            LinearProgressIndicator(progress = { txProgress }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
-                            txLive.takeLast(4).forEach { s -> Text(s.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        }
-                        rec.segments.isNotEmpty() -> {
-                            val current = rec.segments.indexOfLast { pos >= it.startMs }
-                            rec.segments.forEachIndexed { i, s ->
-                                val active = isCurrent && i == current && pos <= s.endMs + 1500
-                                val showSpeaker = s.speaker >= 0 && (i == 0 || rec.segments[i - 1].speaker != s.speaker)
-                                Column(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                                        .clickable { ensureLoaded(); seek(s.startMs) }
-                                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                                ) {
-                                    if (showSpeaker) {
-                                        Text(
-                                            rec.speakerName(s.speaker),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = speakerColor(s.speaker),
-                                            modifier = Modifier.clickable { renameSpeaker = s.speaker }.padding(bottom = 2.dp),
-                                        )
+                    PItem.Summary -> Column {
+                        SectionLabel("Summary")
+                        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp).animateContentSize()) {
+                                if (rec.summary.isEmpty()) Text("No summary yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                rec.summary.forEach { line ->
+                                    Row(Modifier.padding(vertical = 3.dp)) {
+                                        Text("•", color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(16.dp))
+                                        Text(line, style = MaterialTheme.typography.bodyMedium)
                                     }
-                                    Row {
-                                        Text(
-                                            formatDuration(s.startMs),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = Mono),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.width(48.dp).padding(top = 2.dp),
-                                        )
-                                        Text(s.text, style = MaterialTheme.typography.bodyMedium)
+                                }
+                                if (rec.actionItems.isNotEmpty()) {
+                                    Text("Action items", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                                    rec.actionItems.forEach { a ->
+                                        Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
+                                            Icon(Icons.Filled.CheckBoxOutlineBlank, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp).padding(top = 2.dp))
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(a, style = MaterialTheme.typography.bodyMedium)
+                                        }
+                                    }
+                                }
+                                if (rec.keywords.isNotEmpty()) {
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
+                                        rec.keywords.take(6).forEach { k ->
+                                            Text("#$k", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary,
+                                                modifier = Modifier.clickable { findQuery = k; jumpToMatch(0) }.padding(vertical = 2.dp))
+                                        }
+                                    }
+                                }
+                                summarizing?.let {
+                                    Text(it, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 10.dp))
+                                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
+                                }
+                                if (summarizing == null) {
+                                    TextButton(onClick = {
+                                        summarizing = "Summarising…"
+                                        scope.launch {
+                                            try {
+                                                val engine = Processing.summarize(ctx, rec.id) { s -> summarizing = s }
+                                                toast("Summary by $engine")
+                                            } catch (e: CancellationException) {
+                                                throw e
+                                            } catch (e: Exception) {
+                                                toast(e.message ?: "Couldn't summarise")
+                                            } finally {
+                                                summarizing = null
+                                            }
+                                        }
+                                    }, modifier = Modifier.padding(top = 4.dp)) {
+                                        Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
+                                        Text(if (rec.summary.isEmpty()) "Summarise" else "Summarise again")
                                     }
                                 }
                             }
-                            TranscriptActions(rec, onCopy = {
-                                clipboard.setText(AnnotatedString(Processing.textOf(rec))); toast("Transcript copied")
-                            }, onRedo = { lib.update(rec.id) { it.copy(segments = emptyList(), transcript = null, summary = emptyList(), actionItems = emptyList()) } })
-                            if (rec.segments.any { it.speaker >= 0 }) {
-                                Text(
-                                    "Speaker labels are estimated from voice pitch and tone. Tap a name to rename.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        }
+                    }
+
+                    PItem.AskCard -> Column {
+                        SectionLabel("Ask this recording")
+                        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp).animateContentSize()) {
+                                OutlinedTextField(
+                                    value = question,
+                                    onValueChange = { question = it },
+                                    placeholder = { Text("e.g. What did they decide about the budget?") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    trailingIcon = {
+                                        IconButton(enabled = question.isNotBlank() && !asking, onClick = {
+                                            asking = true
+                                            scope.launch {
+                                                answer = runCatching { Ask.ask(rec, question) }.getOrNull()
+                                                asking = false
+                                            }
+                                        }) { Icon(Icons.AutoMirrored.Filled.Send, "Ask") }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                if (asking) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp))
+                                answer?.let { a ->
+                                    Spacer(Modifier.height(10.dp))
+                                    when {
+                                        a.passages.isEmpty() -> Text("Nothing in the transcript matches that.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        a.text != null -> {
+                                            Text(a.text, style = MaterialTheme.typography.bodyLarge)
+                                            Text("Gemini Nano · from these moments:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+                                        }
+                                        else -> Text("Here's where that comes up:", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(bottom = 4.dp))
+                                    }
+                                    a.passages.forEach { p ->
+                                        Row(
+                                            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                                .clickable(enabled = rec.segments.isNotEmpty()) { ensureLoaded(); seek(p.startMs) }
+                                                .padding(vertical = 6.dp, horizontal = 4.dp),
+                                        ) {
+                                            if (rec.segments.isNotEmpty()) {
+                                                Text(formatDuration(p.startMs), style = MaterialTheme.typography.labelSmall.copy(fontFamily = Mono), color = MaterialTheme.colorScheme.secondary, modifier = Modifier.width(48.dp).padding(top = 2.dp))
+                                            }
+                                            Text((p.speaker?.let { "$it: " } ?: "") + p.text, style = MaterialTheme.typography.bodySmall, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    PItem.TranscriptTitle -> Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SectionLabel("Transcript", Modifier.weight(1f))
+                            if (rec.segments.isNotEmpty()) {
+                                FilterChip(
+                                    selected = follow, onClick = { follow = !follow },
+                                    label = { Text("Follow") },
+                                    leadingIcon = { Icon(Icons.Filled.MyLocation, null, Modifier.size(14.dp)) },
+                                    modifier = Modifier.padding(top = 12.dp),
                                 )
                             }
                         }
-                        !rec.transcript.isNullOrBlank() -> {
-                            SelectionContainer { Text(rec.transcript, style = MaterialTheme.typography.bodyMedium) }
-                            TranscriptActions(rec, onCopy = {
-                                clipboard.setText(AnnotatedString(rec.transcript)); toast("Transcript copied")
-                            }, onRedo = { lib.update(rec.id) { it.copy(transcript = null, summary = emptyList(), actionItems = emptyList()) } })
-                        }
-                        else -> {
-                            Text(
-                                "Turn this recording into searchable, timestamped text, privately on your phone.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("Label speakers", modifier = Modifier.weight(1f))
-                                Switch(checked = labelSpeakers, onCheckedChange = { labelSpeakers = it })
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            Button(onClick = {
-                                transcribing = true; txError = null; txProgress = 0f; txLive = emptyList()
-                                scope.launch {
-                                    try {
-                                        Processing.transcribe(ctx, rec.id, labelSpeakers) { p, segs ->
-                                            scope.launch(Dispatchers.Main) { txProgress = p; txLive = segs }
-                                        }
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: Exception) {
-                                        txError = e.message ?: "Transcription failed"
-                                    } finally {
-                                        transcribing = false
+                        if (rec.segments.isNotEmpty()) {
+                            OutlinedTextField(
+                                value = findQuery,
+                                onValueChange = { findQuery = it; findIndex = 0 },
+                                placeholder = { Text("Find in transcript") },
+                                leadingIcon = { Icon(Icons.Filled.Search, null) },
+                                trailingIcon = {
+                                    if (findQuery.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(if (matches.isEmpty()) "0" else "${findIndex + 1}/${matches.size}", style = MaterialTheme.typography.labelSmall)
+                                        IconButton(onClick = { jumpToMatch(findIndex - 1) }, enabled = matches.isNotEmpty()) { Icon(Icons.Filled.KeyboardArrowUp, "Previous match") }
+                                        IconButton(onClick = { jumpToMatch(findIndex + 1) }, enabled = matches.isNotEmpty()) { Icon(Icons.Filled.KeyboardArrowDown, "Next match") }
                                     }
-                                }
-                            }) {
-                                Icon(Icons.Filled.Subtitles, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Transcribe")
-                            }
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                            )
                         }
                     }
-                    txError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
+
+                    is PItem.Line -> {
+                        val i = item.index
+                        val s = item.s
+                        val active = isCurrent && i == currentLine && pos <= s.endMs + 1500
+                        val isMatch = findQuery.isNotBlank() && matches.getOrNull(findIndex) == i
+                        val showSpeaker = s.speaker >= 0 && (i == 0 || rec.segments[i - 1].speaker != s.speaker)
+                        val bg by animateColorAsState(
+                            when {
+                                isMatch -> MaterialTheme.colorScheme.secondaryContainer
+                                active -> MaterialTheme.colorScheme.primaryContainer
+                                else -> Color.Transparent
+                            },
+                            label = "lineBg",
+                        )
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(bg)
+                                .combinedClickable(
+                                    onClick = { ensureLoaded(); seek(s.startMs) },
+                                    onLongClick = { editLine = i },
+                                    onClickLabel = "Play from here",
+                                    onLongClickLabel = "Edit line",
+                                )
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                        ) {
+                            if (showSpeaker) {
+                                Text(
+                                    rec.speakerName(s.speaker),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = speakerColor(s.speaker),
+                                    modifier = Modifier.clickable(onClickLabel = "Rename speaker") { renameSpeaker = s.speaker }.padding(bottom = 2.dp),
+                                )
+                            }
+                            Row {
+                                Text(
+                                    formatDuration(s.startMs),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = Mono),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.width(48.dp).padding(top = 2.dp),
+                                )
+                                Text(highlight(s.text, findQuery, MaterialTheme.colorScheme.secondary), style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                        if (i == rec.segments.lastIndex) {
+                            TranscriptActions(rec, onCopy = {
+                                clipboard.setText(AnnotatedString(Processing.textOf(rec))); toast("Transcript copied")
+                            }, onRedo = { lib.update(rec.id) { it.copy(segments = emptyList(), transcript = null, summary = emptyList(), actionItems = emptyList()) } })
+                            Text(
+                                "Tap a line to play from there · hold to edit" + if (rec.segments.any { it.speaker >= 0 }) " · tap a name to rename (speakers are estimated)" else "",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    PItem.TranscriptBody -> Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp).animateContentSize()) {
+                            when {
+                                transcribing -> {
+                                    Text("Transcribing on this phone… ${(txProgress * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
+                                    LinearProgressIndicator(progress = { txProgress }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                                    txLive.takeLast(4).forEach { sg -> Text(sg.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                }
+                                !rec.transcript.isNullOrBlank() -> {
+                                    SelectionContainer { Text(rec.transcript, style = MaterialTheme.typography.bodyMedium) }
+                                    TranscriptActions(rec, onCopy = {
+                                        clipboard.setText(AnnotatedString(rec.transcript)); toast("Transcript copied")
+                                    }, onRedo = { lib.update(rec.id) { it.copy(transcript = null, summary = emptyList(), actionItems = emptyList()) } })
+                                }
+                                else -> {
+                                    Text("Turn this recording into searchable, timestamped text, privately on your phone.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Label speakers", modifier = Modifier.weight(1f))
+                                        Switch(checked = labelSpeakers, onCheckedChange = { labelSpeakers = it })
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                    Button(onClick = {
+                                        transcribing = true; txError = null; txProgress = 0f; txLive = emptyList()
+                                        scope.launch {
+                                            try {
+                                                Processing.transcribe(ctx, rec.id, labelSpeakers) { p, segs ->
+                                                    scope.launch(Dispatchers.Main) { txProgress = p; txLive = segs }
+                                                }
+                                                Haptics.perform(view, Haptics.Kind.START)
+                                            } catch (e: CancellationException) {
+                                                throw e
+                                            } catch (e: Exception) {
+                                                txError = e.message ?: "Transcription failed"
+                                            } finally {
+                                                transcribing = false
+                                            }
+                                        }
+                                    }) { Icon(Icons.Filled.Subtitles, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Transcribe") }
+                                }
+                            }
+                            txError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
+                        }
+                    }
+
+                    PItem.Notes -> Column {
+                        SectionLabel("Notes")
+                        OutlinedTextField(
+                            value = notes,
+                            onValueChange = { notes = it },
+                            placeholder = { Text("Add notes, action items, names…") },
+                            minLines = 3,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
-
-            SectionLabel("Notes")
-            OutlinedTextField(
-                value = notes,
-                onValueChange = { notes = it },
-                placeholder = { Text("Add notes, action items, names…") },
-                minLines = 3,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(32.dp))
         }
     }
 
@@ -538,8 +772,10 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false) {
     when (dialog) {
         "rename" -> TextFieldDialog("Rename", rec.title, onDismiss = { dialog = null }) { t ->
             if (t.isNotBlank()) {
+                val old = rec.title
                 lib.update(rec.id) { it.copy(title = t, titleEdited = true) }
                 if (isCurrent) Playback.load(ctx, rec.copy(title = t), file, peaks)
+                UndoBus.show("Renamed") { lib.update(rec.id) { it.copy(title = old) } }
             }
             dialog = null
         }
@@ -548,26 +784,6 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false) {
             suggestions = lib.folders().filter { it != rec.folder },
             onDismiss = { dialog = null },
         ) { f -> lib.update(rec.id) { it.copy(folder = f) }; dialog = null }
-        "tag" -> TextFieldDialog(
-            "Add tag", "", confirmLabel = "Add",
-            suggestions = lib.tags().filter { it !in rec.tags },
-            onDismiss = { dialog = null },
-        ) { t ->
-            val tag = t.trim().removePrefix("#").lowercase()
-            if (tag.isNotBlank()) lib.update(rec.id) { it.copy(tags = (it.tags + tag).distinct()) }
-            dialog = null
-        }
-        "delete" -> AlertDialog(
-            onDismissRequest = { dialog = null },
-            title = { Text("Move to trash?") },
-            text = { Text("You can restore it from Library › Trash for 30 days.") },
-            confirmButton = {
-                TextButton(onClick = { dialog = null; Playback.unloadIf(rec.id); lib.trash(rec.id); onClose() }) {
-                    Text("Move to trash", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancel") } },
-        )
         "edit" -> EditDialog(peaks = peaks, durationMs = duration, onDismiss = { dialog = null }) { ranges, label ->
             dialog = null
             busy = "$label…"
@@ -575,22 +791,94 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false) {
             scope.launch {
                 val r = withContext(Dispatchers.IO) { runCatching { lib.edit(rec, ranges) } }
                 busy = null
-                toast(if (r.isSuccess) "Done" else "Edit failed: ${r.exceptionOrNull()?.message}")
+                if (r.isSuccess) {
+                    Haptics.perform(view, Haptics.Kind.START)
+                    val rid = rec.id
+                    UndoBus.show(if (label == "Cutting") "Section removed" else "Trimmed") {
+                        scope.launch(Dispatchers.IO) { lib.undoEdit(rid) }
+                    }
+                } else toast("Edit failed: ${r.exceptionOrNull()?.message}")
             }
         }
         "export" -> ExportDialog(rec, onDismiss = { dialog = null })
     }
     if (renameSpeaker >= 0) {
-        val s = renameSpeaker
-        TextFieldDialog("Name this speaker", rec.speakerNames[s] ?: "", onDismiss = { renameSpeaker = -1 }) { name ->
+        val sp = renameSpeaker
+        TextFieldDialog("Name this speaker", rec.speakerNames[sp] ?: "", onDismiss = { renameSpeaker = -1 }) { name ->
             lib.update(rec.id) { r ->
-                val names = if (name.isBlank()) r.speakerNames - s else r.speakerNames + (s to name)
+                val names = if (name.isBlank()) r.speakerNames - sp else r.speakerNames + (sp to name)
                 val updated = r.copy(speakerNames = names)
                 updated.copy(transcript = Transcriber.plainText(updated.segments) { updated.speakerName(it) })
             }
             renameSpeaker = -1
         }
     }
+    if (editLine >= 0 && editLine < rec.segments.size) {
+        val li = editLine
+        val before = rec.segments[li]
+        LineEditDialog(
+            initial = before.text,
+            onDismiss = { editLine = -1 },
+            onDelete = {
+                lib.update(rec.id) { r ->
+                    val segs = r.segments.filterIndexed { k, _ -> k != li }
+                    r.copy(segments = segs, transcript = Transcriber.plainText(segs) { r.speakerName(it) })
+                }
+                UndoBus.show("Line deleted") {
+                    lib.update(rec.id) { r ->
+                        val segs = (r.segments + before).sortedBy { it.startMs }
+                        r.copy(segments = segs, transcript = Transcriber.plainText(segs) { r.speakerName(it) })
+                    }
+                }
+                editLine = -1
+            },
+        ) { text ->
+            lib.update(rec.id) { r ->
+                val segs = r.segments.mapIndexed { k, sg -> if (k == li) sg.copy(text = text) else sg }
+                r.copy(segments = segs, transcript = Transcriber.plainText(segs) { r.speakerName(it) })
+            }
+            editLine = -1
+        }
+    }
+    if (editMark >= 0 && editMark < rec.bookmarks.size) {
+        val mi = editMark
+        TextFieldDialog("Name bookmark", rec.bookmarks[mi].label, suggestions = MARK_LABELS, onDismiss = { editMark = -1 }) { label ->
+            lib.update(rec.id) { r -> r.copy(bookmarks = r.bookmarks.mapIndexed { k, b -> if (k == mi) b.copy(label = label) else b }) }
+            editMark = -1
+        }
+    }
+}
+
+/** Highlights every case-insensitive occurrence of [q] in [text]. */
+private fun highlight(text: String, q: String, color: Color): AnnotatedString {
+    if (q.isBlank()) return AnnotatedString(text)
+    return buildAnnotatedString {
+        var i = 0
+        while (i < text.length) {
+            val j = text.indexOf(q, i, ignoreCase = true)
+            if (j < 0) { append(text.substring(i)); break }
+            append(text.substring(i, j))
+            withStyle(SpanStyle(background = color.copy(alpha = 0.35f), fontWeight = FontWeight.SemiBold)) { append(text.substring(j, j + q.length)) }
+            i = j + q.length
+        }
+    }
+}
+
+@Composable
+private fun LineEditDialog(initial: String, onDismiss: () -> Unit, onDelete: () -> Unit, onSave: (String) -> Unit) {
+    var text by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit line") },
+        text = { OutlinedTextField(value = text, onValueChange = { text = it }, minLines = 2, modifier = Modifier.fillMaxWidth()) },
+        confirmButton = { TextButton(onClick = { if (text.isNotBlank()) onSave(text.trim()) }) { Text("Save") } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onDelete) { Text("Delete line", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+    )
 }
 
 private val SPEAKER_COLORS = listOf(Color(0xFF8AB4FF), Color(0xFFFFB547), Color(0xFF5BD69B), Color(0xFFC792EA), Color(0xFFFF8A80), Color(0xFF80DEEA))

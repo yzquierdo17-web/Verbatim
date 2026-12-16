@@ -6,7 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -32,7 +32,23 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import com.verbatim.recorder.diag.CrashLog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -70,7 +86,7 @@ import kotlinx.coroutines.delay
 /** One-shot request coming from a tile, shortcut, widget, schedule or notification. */
 data class LaunchRequest(val action: String, val durationMin: Int = 0, val title: String? = null)
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private var request by mutableStateOf<LaunchRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -84,9 +100,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        AppLock.onStart()
+    }
+
     override fun onStop() {
         super.onStop()
         setShowWhenLocked(false)
+        AppLock.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -171,12 +193,40 @@ fun VerbatimRoot(request: LaunchRequest?, onRequestConsumed: () -> Unit) {
         onDispose { view.keepScreenOn = false }
     }
 
+    val onboarded by Graph.settings.onboarded.collectAsStateWithLifecycle()
+    val lockOn by Graph.settings.appLock.collectAsStateWithLifecycle()
+    val locked by AppLock.locked.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(Unit) {
+        UndoBus.events.collect { e ->
+            snackbar.currentSnackbarData?.dismiss()
+            val res = snackbar.showSnackbar(e.message, actionLabel = e.action?.let { e.actionLabel }, duration = SnackbarDuration.Short)
+            if (res == SnackbarResult.ActionPerformed) e.action?.invoke()
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (CrashLog.consumeCrashFlag(ctx)) {
+            val res = snackbar.showSnackbar("Verbatim closed unexpectedly last time", actionLabel = "Send report", duration = SnackbarDuration.Long)
+            if (res == SnackbarResult.ActionPerformed) {
+                val f = withContext(Dispatchers.IO) { CrashLog.buildReport(ctx) }
+                ctx.startActivity(CrashLog.shareIntent(ctx, f))
+            }
+        }
+    }
+    if (!onboarded) {
+        Onboarding(onDone = { Graph.settings.setOnboarded(true) })
+        return
+    }
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 840.dp
         val splitLibrary = wide && tab == 1
+        var lastOpen by remember { mutableStateOf<String?>(null) }
+        if (openId != null) lastOpen = openId
 
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
                 Column {
                     if (nowPlaying != null && openId == null) MiniPlayer(onOpen = { openId = nowPlaying })
@@ -198,8 +248,9 @@ fun VerbatimRoot(request: LaunchRequest?, onRequestConsumed: () -> Unit) {
                 }
             },
         ) { pad ->
-            Box(Modifier.padding(pad).fillMaxSize()) {
-                when (tab) {
+            Crossfade(targetState = tab, animationSpec = tween(220), modifier = Modifier.padding(pad).fillMaxSize(), label = "tabs") { t ->
+                Box(Modifier.fillMaxSize()) {
+                when (t) {
                     0 -> RecordScreen(state = state, onStart = { startRecording() }, onOpen = { openId = it })
                     1 -> if (splitLibrary) {
                         Row(Modifier.fillMaxSize()) {
@@ -216,9 +267,17 @@ fun VerbatimRoot(request: LaunchRequest?, onRequestConsumed: () -> Unit) {
                     } else LibraryScreen(onOpen = { openId = it })
                     else -> SettingsScreen()
                 }
+                }
             }
         }
-        if (!splitLibrary) openId?.let { id -> PlayerScreen(id = id, onClose = { openId = null }) }
+        AnimatedVisibility(
+            visible = !splitLibrary && openId != null,
+            enter = slideInHorizontally(tween(260)) { it } + fadeIn(tween(200)),
+            exit = slideOutHorizontally(tween(220)) { it } + fadeOut(tween(180)),
+        ) {
+            lastOpen?.let { id -> PlayerScreen(id = id, onClose = { openId = null }) }
+        }
+        if (lockOn && locked) LockScreen(recording = state.active)
     }
 }
 
@@ -253,6 +312,22 @@ private fun MiniPlayer(onOpen: () -> Unit) {
                 }
                 IconButton(onClick = { Playback.stop() }) { Icon(Icons.Filled.Close, "Close player") }
             }
+        }
+    }
+}
+
+@Composable
+private fun LockScreen(recording: Boolean) {
+    val activity = LocalContext.current as? FragmentActivity
+    LaunchedEffect(Unit) { activity?.let { AppLock.unlockApp(it) } }
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
+            Icon(Icons.Filled.Lock, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
+            Spacer(Modifier.size(16.dp))
+            Text("Verbatim is locked", style = MaterialTheme.typography.titleLarge)
+            if (recording) Text("Recording continues in the background", color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.size(20.dp))
+            Button(onClick = { activity?.let { AppLock.unlockApp(it) } }) { Text("Unlock") }
         }
     }
 }

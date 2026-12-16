@@ -54,6 +54,8 @@ data class Recording(
     val driveFileId: String? = null,
     /** True once the user names it: smart titles never overwrite a name you chose. */
     val titleEdited: Boolean = false,
+    /** Hidden from the library until unlocked with fingerprint/PIN. */
+    val isPrivate: Boolean = false,
     val trashedAt: Long? = null,
 ) {
     val extension: String get() = fileName.substringAfterLast('.', format.ext)
@@ -82,25 +84,86 @@ class Library(private val context: Context) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val listSerializer = ListSerializer(Recording.serializer())
 
+    private val db = VerbatimDb.open(context)
+    private val dao = db.recordings()
+    private val writer = java.util.concurrent.Executors.newSingleThreadExecutor()
+
     private val _items = MutableStateFlow(load())
     val items: StateFlow<List<Recording>> = _items
 
     /** Called whenever a recording is added (cloud backup hooks in here). */
     var onAdded: ((Recording) -> Unit)? = null
 
-    private fun load(): List<Recording> =
-        if (!indexFile.exists()) emptyList()
-        else runCatching { json.decodeFromString(listSerializer, indexFile.readText()) }
-            .getOrElse {
-                // Never lose the index: keep the unreadable copy for manual recovery
+    private fun load(): List<Recording> {
+        // One-time move from the old single-file index
+        if (indexFile.exists() && dao.count() == 0) {
+            runCatching {
+                val old = json.decodeFromString(listSerializer, indexFile.readText())
+                dao.upsert(old.map { row(it) })
+                indexFile.renameTo(File(context.filesDir, "library.migrated.json"))
+            }.onFailure {
                 indexFile.copyTo(File(context.filesDir, "library.broken.json"), overwrite = true)
-                emptyList()
             }
+        }
+        return dao.allJson().mapNotNull { runCatching { json.decodeFromString(Recording.serializer(), it) }.getOrNull() }
+    }
 
-    private fun persist(list: List<Recording>) {
-        val tmp = File(context.filesDir, "library.json.tmp")
-        tmp.writeText(json.encodeToString(listSerializer, list))
-        tmp.renameTo(indexFile)
+    private fun row(r: Recording) = RecordingRow(r.id, json.encodeToString(Recording.serializer(), r), r.createdAt)
+
+    private fun save(changed: List<Recording>) {
+        if (changed.isEmpty()) return
+        val rows = changed.map { row(it) }
+        writer.execute { runCatching { dao.upsert(rows) } }
+    }
+
+    private fun remove(id: String) = writer.execute { runCatching { dao.delete(id) } }
+
+    // --- Undo for trim/cut: keep the original file for this session ---------------------
+    private data class EditUndo(val before: Recording, val backup: File, val peaks: ByteArray?)
+    private val editUndo = HashMap<String, EditUndo>()
+    private val undoDir = File(context.cacheDir, "undo").apply { deleteRecursively(); mkdirs() }
+
+    fun canUndoEdit(id: String) = editUndo.containsKey(id)
+
+    @Synchronized
+    fun undoEdit(id: String): Boolean {
+        val u = editUndo.remove(id) ?: return false
+        val current = get(id) ?: return false
+        if (!u.backup.exists()) return false
+        file(current).delete()
+        u.backup.renameTo(File(dir, u.before.fileName)) || run { u.backup.copyTo(File(dir, u.before.fileName), true); u.backup.delete(); true }
+        u.peaks?.let { savePeaks(id, it) }
+        update(id) { now -> u.before.copy(notes = now.notes, tags = now.tags, title = now.title, starred = now.starred, folder = now.folder) }
+        return true
+    }
+
+    /** Re-encodes a recording into another format (e.g. shrink WAV to M4A). */
+    fun convert(r: Recording, target: com.verbatim.recorder.audio.AudioFormatType, bitrateKbps: Int = 128) {
+        val tmp = File(context.cacheDir, "convert_${r.id}.pcm")
+        val out = File(dir, "${r.id}_${System.currentTimeMillis()}.${target.ext}")
+        try {
+            val info = Codec.decode(file(r), tmp)
+            var rate = info.rate
+            val fmt = if (target == com.verbatim.recorder.audio.AudioFormatType.OPUS && rate !in com.verbatim.recorder.audio.RecordingConfig.OPUS_RATES) com.verbatim.recorder.audio.AudioFormatType.M4A else target
+            Codec.encode(tmp, out, rate, info.channels, fmt, bitrateKbps)
+            if (!Codec.isPlayable(out)) throw IllegalStateException("Converted file failed validation")
+            val old = file(r)
+            update(r.id) { it.copy(fileName = out.name, format = fmt, sizeBytes = out.length(), bitrateKbps = bitrateKbps, driveFileId = null) }
+            old.delete()
+        } catch (e: Exception) {
+            out.delete(); throw e
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    /** Moves recordings older than [days] to the trash (starred ones are kept). */
+    fun autoDelete(days: Int): Int {
+        if (days <= 0) return 0
+        val cutoff = System.currentTimeMillis() - days * 24L * 3600 * 1000
+        val old = _items.value.filter { it.trashedAt == null && !it.starred && it.createdAt < cutoff }.map { it.id }.toSet()
+        if (old.isNotEmpty()) trashMany(old)
+        return old.size
     }
 
     fun get(id: String): Recording? = _items.value.firstOrNull { it.id == id }
@@ -110,21 +173,23 @@ class Library(private val context: Context) {
 
     @Synchronized
     fun add(r: Recording) {
-        val list = _items.value + r
-        persist(list); _items.value = list
+        _items.value = _items.value + r
+        save(listOf(r))
         runCatching { onAdded?.invoke(r) }
     }
 
     @Synchronized
     fun update(id: String, transform: (Recording) -> Recording) {
-        val list = _items.value.map { if (it.id == id) transform(it) else it }
-        persist(list); _items.value = list
+        var changed: Recording? = null
+        _items.value = _items.value.map { if (it.id == id) transform(it).also { n -> changed = n } else it }
+        changed?.let { save(listOf(it)) }
     }
 
     @Synchronized
     fun updateMany(ids: Set<String>, transform: (Recording) -> Recording) {
-        val list = _items.value.map { if (it.id in ids) transform(it) else it }
-        persist(list); _items.value = list
+        val changed = mutableListOf<Recording>()
+        _items.value = _items.value.map { if (it.id in ids) transform(it).also { n -> changed += n } else it }
+        save(changed)
     }
 
     fun trash(id: String) = update(id) { it.copy(trashedAt = System.currentTimeMillis()) }
@@ -136,8 +201,8 @@ class Library(private val context: Context) {
         val r = get(id) ?: return
         file(r).delete()
         File(peaksDir, "$id.bin").delete()
-        val list = _items.value.filterNot { it.id == id }
-        persist(list); _items.value = list
+        _items.value = _items.value.filterNot { it.id == id }
+        remove(id)
     }
 
     fun emptyTrash() = _items.value.filter { it.trashedAt != null }.forEach { deleteForever(it.id) }
@@ -171,6 +236,12 @@ class Library(private val context: Context) {
             out.delete(); throw e
         }
         val finalFile = if (res.format.ext != out.extension) File(dir, "${r.id}_$stamp.${res.format.ext}").also { out.renameTo(it) } else out
+        // Keep the original around so the edit can be undone this session
+        val backup = File(undoDir, "${r.id}.${old.extension}")
+        val oldPeaks = peaks(r.id)
+        editUndo.remove(r.id)?.backup?.delete()
+        val backedUp = old.renameTo(backup) || runCatching { old.copyTo(backup, true); old.delete(); true }.getOrDefault(false)
+        if (backedUp) editUndo[r.id] = EditUndo(r, backup, oldPeaks)
         savePeaks(r.id, res.peaks)
 
         fun remap(ms: Long): Long? {
@@ -197,7 +268,7 @@ class Library(private val context: Context) {
                 driveFileId = null,
             )
         }
-        old.delete()
+        if (!backedUp) old.delete()
     }
 
     /** Copies an audio file from another app into the library. */

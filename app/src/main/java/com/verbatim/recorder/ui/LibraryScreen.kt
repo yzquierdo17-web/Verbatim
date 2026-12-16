@@ -9,6 +9,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +29,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.animation.animateContentSize
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.ViewHeadline
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteForever
@@ -81,6 +93,7 @@ import kotlinx.coroutines.withContext
 private const val ALL = "all"
 private const val STARRED = "starred"
 private const val TRASH = "trash"
+private const val PRIVATE = "private"
 
 @Composable
 fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
@@ -95,6 +108,12 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
     var bulkDialog by remember { mutableStateOf<String?>(null) }
     var importing by remember { mutableStateOf(false) }
     val selecting = selection.isNotEmpty()
+    val sortBy by Graph.settings.sortBy.collectAsStateWithLifecycle()
+    val sortAsc by Graph.settings.sortAsc.collectAsStateWithLifecycle()
+    val compact by Graph.settings.compact.collectAsStateWithLifecycle()
+    val privateVisible by AppLock.privateVisible.collectAsStateWithLifecycle()
+    var sortMenu by remember { mutableStateOf(false) }
+    val activity = ctx as? androidx.fragment.app.FragmentActivity
 
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
@@ -113,16 +132,25 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
 
     BackHandler(enabled = selecting) { selection = emptySet() }
 
-    val live = remember(all) { all.filter { it.trashedAt == null } }
+    val live = remember(all, privateVisible) { all.filter { it.trashedAt == null && (!it.isPrivate || privateVisible) } }
+    val privateCount = all.count { it.isPrivate && it.trashedAt == null }
     val folders = remember(all) { lib.folders() }
     val tags = remember(all) { lib.tags() }
     val trashCount = all.size - live.size
-    val shown = remember(all, query, filter) {
+    val shown = remember(all, query, filter, sortBy, sortAsc, privateVisible) {
+        val cmp: Comparator<Recording> = when (sortBy) {
+            "duration" -> compareBy { it.durationMs }
+            "name" -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+            "size" -> compareBy { it.sizeBytes }
+            else -> compareBy { it.createdAt }
+        }
         all.asSequence()
             .filter { r ->
                 when {
+                    r.isPrivate && !privateVisible -> false
                     filter == TRASH -> r.trashedAt != null
                     r.trashedAt != null -> false
+                    filter == PRIVATE -> r.isPrivate
                     filter == STARRED -> r.starred
                     filter.startsWith("f:") -> r.folder == filter.removePrefix("f:")
                     filter.startsWith("t:") -> filter.removePrefix("t:") in r.tags
@@ -131,7 +159,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
                 }
             }
             .filter { query.isBlank() || it.matches(query) }
-            .sortedByDescending { it.createdAt }
+            .sortedWith(if (sortAsc) cmp else cmp.reversed())
             .toList()
     }
 
@@ -155,8 +183,22 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
                     }
                 },
                 onDelete = {
-                    selection.forEach { Playback.unloadIf(it) }
-                    if (filter == TRASH) selection.forEach { lib.deleteForever(it) } else lib.trashMany(selection)
+                    val ids = selection
+                    ids.forEach { Playback.unloadIf(it) }
+                    if (filter == TRASH) ids.forEach { lib.deleteForever(it) }
+                    else {
+                        lib.trashMany(ids)
+                        UndoBus.show("Moved ${ids.size} to trash") { lib.updateMany(ids) { it.copy(trashedAt = null) } }
+                    }
+                    selection = emptySet()
+                },
+                onPrivate = {
+                    val ids = selection
+                    val makePrivate = !all.filter { it.id in ids }.all { it.isPrivate }
+                    lib.updateMany(ids) { it.copy(isPrivate = makePrivate) }
+                    UndoBus.show(if (makePrivate) "Moved ${ids.size} to Private" else "Removed ${ids.size} from Private") {
+                        lib.updateMany(ids) { it.copy(isPrivate = !makePrivate) }
+                    }
                     selection = emptySet()
                 },
             )
@@ -172,6 +214,24 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
                 }
                 IconButton(onClick = { importer.launch(arrayOf("audio/*")) }, enabled = !importing) {
                     Icon(Icons.Filled.UploadFile, "Import audio")
+                }
+                Box {
+                    IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Filled.Sort, "Sort and view") }
+                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                        listOf("date" to "Date", "duration" to "Length", "name" to "Name", "size" to "Size").forEach { (k, l) ->
+                            DropdownMenuItem(
+                                text = { Text(l) },
+                                trailingIcon = { if (sortBy == k) Icon(if (sortAsc) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward, null) },
+                                onClick = { if (sortBy == k) Graph.settings.setSortAsc(!sortAsc) else { Graph.settings.setSortBy(k); Graph.settings.setSortAsc(k == "name") } },
+                            )
+                        }
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text(if (compact) "Comfortable view" else "Compact view") },
+                            leadingIcon = { Icon(if (compact) Icons.Filled.ViewAgenda else Icons.Filled.ViewHeadline, null) },
+                            onClick = { Graph.settings.setCompact(!compact); sortMenu = false },
+                        )
+                    }
                 }
             }
         }
@@ -205,21 +265,30 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
                 folders.forEach { add("f:$it" to it) }
                 tags.forEach { add("t:$it" to "#$it") }
                 live.map { it.color }.filter { it > 0 }.distinct().sorted().forEach { add("c:$it" to "") }
+                if (privateCount > 0) add(PRIVATE to "Private")
                 if (trashCount > 0 || filter == TRASH) add(TRASH to "Trash ($trashCount)")
             }
             items(chips, key = { it.first }) { (key, label) ->
                 FilterChip(
                     selected = filter == key,
-                    onClick = { filter = if (filter == key && key != ALL) ALL else key; selection = emptySet() },
+                    onClick = {
+                        if (key == PRIVATE && !privateVisible) {
+                            activity?.let { AppLock.showPrivate(it) }
+                            filter = PRIVATE
+                        } else filter = if (filter == key && key != ALL) ALL else key
+                        selection = emptySet()
+                    },
                     label = {
                         if (key.startsWith("c:")) {
                             val c = key.removePrefix("c:").toIntOrNull() ?: 0
                             Box(Modifier.size(14.dp).clip(CircleShape).background(Color(LABEL_COLORS[c])))
                         } else Text(label)
                     },
-                    leadingIcon = if (key.startsWith("f:")) {
-                        { Icon(Icons.Filled.Folder, null, Modifier.size(16.dp)) }
-                    } else null,
+                    leadingIcon = when {
+                        key.startsWith("f:") -> { { Icon(Icons.Filled.Folder, null, Modifier.size(16.dp)) } }
+                        key == PRIVATE -> { { Icon(Icons.Filled.Lock, null, Modifier.size(16.dp)) } }
+                        else -> null
+                    },
                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer),
                 )
             }
@@ -257,10 +326,10 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
                 }
             }
         } else {
-            val groups = remember(shown) { shown.groupBy { dayLabel(it.createdAt) } }
+            val groups = remember(shown, sortBy) { if (sortBy == "date") shown.groupBy { dayLabel(it.createdAt) } else mapOf("" to shown) }
             LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp)) {
                 groups.forEach { (label, recs) ->
-                    item(key = "h_$label") {
+                    if (label.isNotEmpty()) item(key = "h_$label") {
                         Text(
                             label,
                             style = MaterialTheme.typography.labelMedium,
@@ -276,6 +345,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
                             selecting = selecting,
                             selected = r.id in selection,
                             highlighted = r.id == selectedId,
+                            compact = compact,
                             onClick = {
                                 when {
                                     selecting -> selection = if (r.id in selection) selection - r.id else selection + r.id
@@ -322,17 +392,22 @@ private fun SelectionBar(
     onTag: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
+    onPrivate: () -> Unit,
 ) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Cancel selection") }
-            Text("$count selected", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text("$count", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.width(8.dp))
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.End) {
             IconButton(onClick = onSelectAll) { Icon(Icons.Filled.SelectAll, "Select all") }
             IconButton(onClick = onStar) { Icon(Icons.Filled.Star, "Star") }
             IconButton(onClick = onFolder) { Icon(Icons.Filled.Folder, "Move to folder") }
             IconButton(onClick = onTag) { Icon(Icons.Filled.Label, "Tag") }
             IconButton(onClick = onShare) { Icon(Icons.Filled.Share, "Share") }
+            IconButton(onClick = onPrivate) { Icon(Icons.Filled.Lock, "Private") }
             IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, "Delete", tint = MaterialTheme.colorScheme.error) }
+            }
         }
     }
 }
@@ -353,6 +428,7 @@ private fun RecordingRow(
     selecting: Boolean,
     selected: Boolean,
     highlighted: Boolean,
+    compact: Boolean = false,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -366,10 +442,12 @@ private fun RecordingRow(
         },
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            .padding(vertical = if (compact) 2.dp else 4.dp)
+            .clip(RoundedCornerShape(if (compact) 10.dp else 16.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .animateContentSize(),
     ) {
+        if (compact) { CompactRow(r, selecting, selected); return@Surface }
         Row(Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (selecting) {
                 Icon(
@@ -453,5 +531,27 @@ private fun RecordingRow(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CompactRow(r: Recording, selecting: Boolean, selected: Boolean) {
+    Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (selecting) {
+            Icon(if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked, null, Modifier.size(18.dp),
+                tint = if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(10.dp))
+        } else if (r.color > 0) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(Color(LABEL_COLORS[r.color])))
+            Spacer(Modifier.width(10.dp))
+        }
+        if (r.starred) { Icon(Icons.Filled.Star, null, Modifier.size(14.dp), tint = VColors.Warn); Spacer(Modifier.width(6.dp)) }
+        Text(r.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "${formatDuration(r.durationMs)} · ${formatTime(r.createdAt)}",
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = Mono),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

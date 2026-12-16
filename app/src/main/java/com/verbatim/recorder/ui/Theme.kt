@@ -1,14 +1,32 @@
 package com.verbatim.recorder.ui
 
+import android.app.Activity
+import android.graphics.Color as AColor
+import android.os.Build
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.verbatim.recorder.Graph
 
 object VColors {
     val Background = Color(0xFF0C0D10)
@@ -19,15 +37,25 @@ object VColors {
     val Muted = Color(0xFF9097A3)
     val Record = Color(0xFFFF5A5F)
     val Accent = Color(0xFF8AB4FF)
-    val Good = Color(0xFF5BD69B)
-    val Warn = Color(0xFFFFB547)
+    val Good = Color(0xFF3FBF82)
+    val Warn = Color(0xFFF0A030)
 }
 
-private val scheme = darkColorScheme(
-    primary = VColors.Record,
+/** Accent choices: (name, dark-theme colour, light-theme colour). */
+val ACCENTS = listOf(
+    Triple("Coral", Color(0xFFFF5A5F), Color(0xFFD93D44)),
+    Triple("Blue", Color(0xFF8AB4FF), Color(0xFF2F6BDB)),
+    Triple("Green", Color(0xFF5BD69B), Color(0xFF1E8E5A)),
+    Triple("Amber", Color(0xFFFFB547), Color(0xFFB86E00)),
+    Triple("Purple", Color(0xFFC792EA), Color(0xFF7B4FC4)),
+    Triple("Teal", Color(0xFF4DD0C8), Color(0xFF00857E)),
+)
+
+private fun darkScheme(accent: Color) = darkColorScheme(
+    primary = accent,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFF3A1E21),
-    onPrimaryContainer = Color(0xFFFFD9DA),
+    primaryContainer = accent.copy(alpha = 0.22f).compositeOver(VColors.Background),
+    onPrimaryContainer = Color(0xFFFFE6E6),
     secondary = VColors.Accent,
     onSecondary = Color(0xFF0B1A33),
     secondaryContainer = Color(0xFF1E2A40),
@@ -48,6 +76,36 @@ private val scheme = darkColorScheme(
     error = Color(0xFFFF6B6B),
 )
 
+private fun lightScheme(accent: Color) = lightColorScheme(
+    primary = accent,
+    onPrimary = Color.White,
+    primaryContainer = accent.copy(alpha = 0.16f).compositeOver(Color.White),
+    onPrimaryContainer = Color(0xFF3A0B0D),
+    secondary = Color(0xFF2F6BDB),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFDCE6FB),
+    onSecondaryContainer = Color(0xFF0B1A33),
+    background = Color(0xFFF7F7F9),
+    onBackground = Color(0xFF16181D),
+    surface = Color(0xFFF7F7F9),
+    onSurface = Color(0xFF16181D),
+    surfaceVariant = Color(0xFFE9EAEE),
+    onSurfaceVariant = Color(0xFF5D6370),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color.White,
+    surfaceContainer = Color(0xFFF0F1F4),
+    surfaceContainerHigh = Color(0xFFE9EAEE),
+    surfaceContainerHighest = Color(0xFFE1E3E8),
+    outline = Color(0xFFC9CCD3),
+    outlineVariant = Color(0xFFE3E5EA),
+    error = Color(0xFFC62828),
+)
+
+private fun Color.compositeOver(bg: Color): Color {
+    val a = alpha
+    return Color(red * a + bg.red * (1 - a), green * a + bg.green * (1 - a), blue * a + bg.blue * (1 - a), 1f)
+}
+
 val Mono = FontFamily.Monospace
 
 private val typography = Typography().run {
@@ -62,6 +120,39 @@ private val typography = Typography().run {
 val TimerStyle = TextStyle(fontFamily = Mono, fontWeight = FontWeight.Light, fontSize = 60.sp, letterSpacing = (-2).sp)
 
 @Composable
+fun isAppDark(): Boolean {
+    val mode by Graph.settings.themeMode.collectAsStateWithLifecycle()
+    return when (mode) {
+        "light" -> false
+        "system" -> isSystemInDarkTheme()
+        else -> true
+    }
+}
+
+@Composable
 fun VerbatimTheme(content: @Composable () -> Unit) {
+    val ctx = LocalContext.current
+    val dark = isAppDark()
+    val dynamic by Graph.settings.dynamicColor.collectAsStateWithLifecycle()
+    val accentIdx by Graph.settings.accent.collectAsStateWithLifecycle()
+    val (_, accentDark, accentLight) = ACCENTS[accentIdx.coerceIn(0, ACCENTS.size - 1)]
+    val target: ColorScheme = when {
+        dynamic && Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
+        dark -> darkScheme(accentDark)
+        else -> lightScheme(accentLight)
+    }
+    // Smoothly animate the main colours when the theme changes
+    val primary by animateColorAsState(target.primary, tween(400), label = "primary")
+    val background by animateColorAsState(target.background, tween(400), label = "bg")
+    val surface by animateColorAsState(target.surface, tween(400), label = "surface")
+    val scheme = target.copy(primary = primary, background = background, surface = surface)
+
+    LaunchedEffect(dark) {
+        (ctx as? ComponentActivity)?.enableEdgeToEdge(
+            statusBarStyle = if (dark) SystemBarStyle.dark(AColor.TRANSPARENT) else SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT),
+            navigationBarStyle = if (dark) SystemBarStyle.dark(AColor.TRANSPARENT) else SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT),
+        )
+        (ctx as? Activity)?.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(if (dark) 0xFF0C0D10.toInt() else 0xFFF7F7F9.toInt()))
+    }
     MaterialTheme(colorScheme = scheme, typography = typography, content = content)
 }

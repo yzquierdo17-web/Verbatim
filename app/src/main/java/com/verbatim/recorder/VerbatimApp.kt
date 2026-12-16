@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import com.verbatim.recorder.data.Library
 import com.verbatim.recorder.data.Settings
 import com.verbatim.recorder.backup.DriveBackup
+import com.verbatim.recorder.diag.CrashLog
 import com.verbatim.recorder.schedule.Scheduler
 import com.verbatim.recorder.service.Finalizer
 import kotlin.concurrent.thread
@@ -19,6 +20,7 @@ object Graph {
 class VerbatimApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        CrashLog.install(this)
         Graph.settings = Settings(this)
         Graph.library = Library(this)
         getSystemService(NotificationManager::class.java).createNotificationChannel(
@@ -37,6 +39,7 @@ class VerbatimApp : Application() {
         thread(name = "verbatim-housekeeping") {
             runCatching { Scheduler.syncAll(this) }
             runCatching { Graph.library.purgeTrash() }
+            runCatching { Graph.library.autoDelete(Graph.settings.autoDeleteDays.value) }
             runCatching { Finalizer.recoverOrphans(this) }
         }
     }

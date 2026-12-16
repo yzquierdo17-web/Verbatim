@@ -3,6 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
+    id("com.google.devtools.ksp")
 }
 
 android {
@@ -78,6 +79,14 @@ dependencies {
     // Google Drive backup: sign-in/authorisation + background uploads
     implementation("com.google.android.gms:play-services-auth:21.3.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+    // "Ask your recording" with Gemini Nano
+    implementation("com.google.mlkit:genai-prompt:1.0.0-beta1")
+    // Library database
+    implementation("androidx.room:room-runtime:2.6.1")
+    ksp("androidx.room:room-compiler:2.6.1")
+    // App lock
+    implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.fragment:fragment-ktx:1.8.5")
     // Watch app link
     implementation("com.google.android.gms:play-services-wearable:18.2.0")
 
