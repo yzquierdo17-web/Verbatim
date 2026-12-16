@@ -24,7 +24,17 @@ object Ask {
         "he", "she", "we", "you", "i", "be", "at", "by", "from", "as", "any", "there",
     )
 
-    private fun terms(s: String) = Regex("[\\p{L}\\p{N}']+").findAll(s.lowercase()).map { it.value }.filter { it !in STOP && it.length > 1 }.toList()
+    /** Light stemming so "moving"/"move", "decided"/"decide" match. */
+    fun stem(w: String): String {
+        var x = w.removeSuffix("'s")
+        for (suf in listOf("ings", "ing", "edly", "ed", "es", "s", "ly")) {
+            if (x.length > suf.length + 2 && x.endsWith(suf)) { x = x.dropLast(suf.length); break }
+        }
+        if (x.length > 3 && x.endsWith("e")) x = x.dropLast(1)
+        return x
+    }
+
+    private fun terms(s: String) = Regex("[\\p{L}\\p{N}']+").findAll(s.lowercase()).map { it.value }.filter { it !in STOP && it.length > 1 }.map { stem(it) }.toList()
 
     /** Pure retrieval (unit-tested). */
     fun retrieve(segments: List<TranscriptSegment>, question: String, name: (Int) -> String, k: Int = 5): List<Passage> {
@@ -38,7 +48,7 @@ object Ask {
         val df = HashMap<String, Int>()
         docTerms.forEach { t -> t.toSet().forEach { df[it] = (df[it] ?: 0) + 1 } }
         val n = docs.size.toDouble()
-        fun prefixMatch(t: String, w: String) = t == w || (w.length >= 4 && t.startsWith(w.take(w.length - 1)))
+        fun prefixMatch(t: String, w: String) = t == w || (w.length >= 4 && t.length >= 4 && (t.startsWith(w) || w.startsWith(t)))
         val scores = docTerms.mapIndexed { i, t ->
             var score = 0.0
             for (w in q) {
