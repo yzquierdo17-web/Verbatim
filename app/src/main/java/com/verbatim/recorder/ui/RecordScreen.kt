@@ -238,7 +238,7 @@ fun RecordScreen(state: RecState, onStart: () -> Unit, onOpen: (String) -> Unit)
             }
         } else {
             Column(
-                Modifier.fillMaxSize().padding(horizontal = 20.dp).widthIn(max = 640.dp).align(Alignment.TopCenter),
+                Modifier.align(Alignment.TopCenter).widthIn(max = 640.dp).fillMaxSize().padding(horizontal = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 headerSection()

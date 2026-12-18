@@ -92,7 +92,7 @@ object AudioCleaner {
 
     /**
      * Streaming STFT processor for one channel: feed any amount of audio, get the same
-     * amount back (delayed by N samples; [finish] flushes the tail).
+     * amount back, sample-aligned (append N zeros at the end to flush the tail).
      */
     class SpectralStream(private val noise: FloatArray, private val opts: Options) {
         private val bins = N / 2 + 1

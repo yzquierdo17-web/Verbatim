@@ -117,7 +117,8 @@ private val typography = Typography().run {
     )
 }
 
-val TimerStyle = TextStyle(fontFamily = Mono, fontWeight = FontWeight.Light, fontSize = 60.sp, letterSpacing = (-2).sp)
+// Tabular digits keep the timer from jittering, without monospace's wide colons
+val TimerStyle = TextStyle(fontWeight = FontWeight.Light, fontSize = 64.sp, letterSpacing = (-1).sp, fontFeatureSettings = "tnum")
 
 @Composable
 fun isAppDark(): Boolean {

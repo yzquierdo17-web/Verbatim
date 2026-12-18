@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -73,7 +74,9 @@ fun Onboarding(onDone: () -> Unit) {
     var step by rememberSaveable { mutableIntStateOf(0) }
     val last = 3
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp)) {
+        // Comfortable reading width on tablets and unfolded foldables
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(Modifier.widthIn(max = 560.dp).fillMaxSize().safeDrawingPadding().padding(24.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 repeat(last + 1) { i ->
                     Box(
@@ -105,6 +108,7 @@ fun Onboarding(onDone: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 Button(onClick = { if (step < last) step++ else onDone() }) { Text(if (step < last) "Next" else "Start recording") }
             }
+        }
         }
     }
 }

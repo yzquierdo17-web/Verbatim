@@ -34,9 +34,30 @@ A professional voice recorder for Android, with a Wear OS companion. Crash-proof
 - 30-day trash; automatic copy to `Recordings/Verbatim`; optional **Google Drive backup**
 - **Tablet layout**: library and player side by side
 
+**Universal**
+- Android 8 and newer; newer-only features switch off cleanly on older phones
+- Adapts to every screen: phones, landscape, foldables, tablets (navigation rail, three-pane library/player/transcript), Chromebooks
+- Keyboard shortcuts (Space, R, P, B, arrows, Esc, Ctrl+1/2/3) and right-click menus
+- **Android Auto**: browse Recent / Starred / Folders and play recordings; Bookmark and Record-memo buttons on the car screen
+- Transcription in any language your phone supports; **on-device transcript translation**
+- Accessibility: screen-reader headings and live updates, large-text-safe timer, high-contrast theme
+
+**More tools**
+- **Clean up audio**: noise reduction, echo reduction, volume levelling (with Undo)
+- **Clips**: share a section as audio or as a vertical **captioned video**
+- **Meeting mode**: titles from your calendar; attendees suggested as speaker names
+- **Live quality check** while recording (too quiet, clipping, muffled mic)
+- **Smart folders** (This week, Meetings, Action items, Not transcribed, Over 30 min) and a **calendar view**
+- **Backup to any folder** (SD card, USB drive, sync apps)
+
 **Wear OS**
 - Record on the watch; the file is sent to the phone and appears in the library
-- Bookmark or stop a recording running on the phone
+- Bookmark, pause or stop a recording running on the phone, with its live timer on the watch
+- Watch **tile** and **watch-face complication** to start recording in one tap
+
+## Testing
+
+Every push runs unit tests plus UI tests on phone, tablet and foldable emulators. Screenshots from each device are published to the [`screenshots` branch](https://github.com/yzquierdo17-web/Verbatim/tree/screenshots).
 
 ## Install
 
