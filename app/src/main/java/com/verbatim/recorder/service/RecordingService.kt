@@ -18,6 +18,7 @@ import com.verbatim.recorder.R
 import com.verbatim.recorder.VerbatimApp
 import com.verbatim.recorder.audio.AudioInputs
 import com.verbatim.recorder.audio.Recorder
+import com.verbatim.recorder.meeting.CalendarLookup
 import com.verbatim.recorder.transcribe.LiveTranscriber
 import com.verbatim.recorder.ui.MainActivity
 import com.verbatim.recorder.ui.formatDuration
@@ -86,7 +87,13 @@ class RecordingService : Service() {
         val presetLabel = Graph.settings.presetLabel()
         baseTitle = titleOverride?.takeIf { it.isNotBlank() }
             ?: ("$presetLabel · " + DateTimeFormatter.ofPattern("MMM d, h:mm a").format(Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())))
-        val m = newMeta(baseTitle, now)
+        // Meeting mode: name it after the calendar event happening now
+        val event = if (titleOverride.isNullOrBlank() && Graph.settings.calendarTitles.value) runCatching { CalendarLookup.currentEvent(this) }.getOrNull() else null
+        if (event != null) baseTitle = event.title
+        val m = newMeta(baseTitle, now).copy(
+            attendees = event?.attendees.orEmpty(),
+            fixedTitle = event != null || !titleOverride.isNullOrBlank(),
+        )
         hub.value = hub.value.copy(status = RecStatus.RECORDING, elapsedMs = 0, bookmarks = emptyList(), error = null, lastSavedId = null, liveSegments = emptyList(), livePartial = "")
         goForeground()
 
@@ -104,7 +111,7 @@ class RecordingService : Service() {
             Finalizer.pcmFile(m.id).delete()
             releaseBluetooth()
             hub.value = RecState(error = e.message ?: "Couldn't start recording")
-            WidgetUpdater.update(this)
+            StatusSync.update(this)
             finish()
             return
         }
@@ -128,12 +135,12 @@ class RecordingService : Service() {
                 live = lt
             }
         }
-        WidgetUpdater.update(this)
+        StatusSync.update(this)
 
         ticker = scope.launch {
             while (isActive) {
                 val elapsed = r.elapsedMs()
-                hub.value = hub.value.copy(elapsedMs = elapsed, level = r.level, live = r.liveLevels())
+                hub.value = hub.value.copy(elapsedMs = elapsed, level = r.level, live = r.liveLevels(), warning = r.quality)
                 if (maxDurationMs > 0 && elapsed >= maxDurationMs) {
                     stopRecording(save = true)
                     return@launch
@@ -144,7 +151,8 @@ class RecordingService : Service() {
                     stopRecording(save = true)
                     return@launch
                 }
-                delay(50)
+                // Fast updates only while a screen is showing them; saves battery on long recordings
+                delay(if (RecorderHub.mutableState.subscriptionCount.value > 0) 50 else 500)
             }
         }
     }
@@ -159,7 +167,7 @@ class RecordingService : Service() {
             meta = renamed
             runCatching { Finalizer.writeMeta(renamed) }
         }
-        val next = newMeta("$baseTitle · part $partNo")
+        val next = newMeta("$baseTitle · part $partNo").copy(attendees = old.attendees, fixedTitle = old.fixedTitle)
         Finalizer.writeMeta(next)
         val oldPeaks = r.rotate(Finalizer.pcmFile(next.id))
         val oldSegments = live?.rotate(elapsed).orEmpty()
@@ -176,7 +184,7 @@ class RecordingService : Service() {
         r.paused = paused
         hub.value = hub.value.copy(status = if (paused) RecStatus.PAUSED else RecStatus.RECORDING)
         notifyUpdate()
-        WidgetUpdater.update(this)
+        StatusSync.update(this)
     }
 
     private fun bookmark(label: String) {
@@ -188,6 +196,7 @@ class RecordingService : Service() {
         meta = updated
         runCatching { Finalizer.writeMeta(updated) } // crash-safe bookmarks
         hub.value = hub.value.copy(bookmarks = updated.bookmarks, bookmarkLabels = updated.bookmarkLabels)
+        StatusSync.update(this)
     }
 
     @Synchronized
@@ -201,7 +210,7 @@ class RecordingService : Service() {
         live = null
         // Set synchronously so onStartCommand doesn't see "idle" and stop the service mid-save
         if (save) hub.value = hub.value.copy(status = RecStatus.SAVING, saveProgress = 0f, level = 0f)
-        WidgetUpdater.update(this)
+        StatusSync.update(this)
         scope.launch {
             r.tap = null
             r.stop()
@@ -213,7 +222,7 @@ class RecordingService : Service() {
                 Finalizer.metaFile(m.id).delete()
                 RecorderHub.activeId = null
                 hub.value = RecState()
-                WidgetUpdater.update(this@RecordingService)
+                StatusSync.update(this@RecordingService)
                 finish()
                 return@launch
             }
@@ -230,7 +239,7 @@ class RecordingService : Service() {
                 lastSavedId = saved.getOrNull()?.id,
                 error = hub.value.error ?: saved.exceptionOrNull()?.let { "Saving failed: ${it.message}. The raw audio is kept and will be recovered on next launch." },
             )
-            WidgetUpdater.update(this@RecordingService)
+            StatusSync.update(this@RecordingService)
             finish()
         }
     }
@@ -328,7 +337,7 @@ class RecordingService : Service() {
         releaseBluetooth()
         wakeLock?.let { if (it.isHeld) it.release() }
         scope.cancel()
-        WidgetUpdater.update(this)
+        StatusSync.update(this)
         super.onDestroy()
     }
 

@@ -35,8 +35,14 @@ class VerbatimApp : Application() {
             }
         )
         // New recordings go to Google Drive when backup is on
-        Graph.library.onAdded = { r -> if (Graph.settings.driveBackup.value) DriveBackup.enqueue(this, r.id) }
+        Graph.library.onAdded = { r ->
+            if (Graph.settings.driveBackup.value) DriveBackup.enqueue(this, r.id)
+            if (Graph.settings.backupFolder.value.isNotBlank()) com.verbatim.recorder.backup.FolderBackup.enqueue(this, r.id)
+            com.verbatim.recorder.ui.AppShortcuts.update(this)
+        }
         thread(name = "verbatim-housekeeping") {
+            Graph.library.awaitLoaded()
+            com.verbatim.recorder.ui.AppShortcuts.update(this)
             runCatching { Scheduler.syncAll(this) }
             runCatching { Graph.library.purgeTrash() }
             runCatching { Graph.library.autoDelete(Graph.settings.autoDeleteDays.value) }

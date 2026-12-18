@@ -21,6 +21,7 @@ data class RecState(
     val error: String? = null,
     val liveSegments: List<TranscriptSegment> = emptyList(),
     val livePartial: String = "",
+    val warning: String? = null,
 ) {
     val active get() = status == RecStatus.RECORDING || status == RecStatus.PAUSED
 }

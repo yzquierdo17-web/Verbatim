@@ -60,7 +60,7 @@ fun SettingsScreen() {
 
         SectionLabel("Format")
         Card {
-            val formats = AudioFormatType.entries.filter { it.encodable }
+            val formats = AudioFormatType.entries.filter { it.encodable && (it != AudioFormatType.OPUS || android.os.Build.VERSION.SDK_INT >= 29) }
             ChipRow(formats.map { it.label.substringBefore(" ·") }, formats.indexOf(cfg.format)) { i ->
                 val f = formats[i]
                 s.updateConfig {

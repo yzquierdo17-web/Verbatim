@@ -25,6 +25,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -95,104 +106,148 @@ fun RecordScreen(state: RecState, onStart: () -> Unit, onOpen: (String) -> Unit)
     val busy = state.status != RecStatus.IDLE
     var confirmDiscard by remember { mutableStateOf(false) }
 
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Spacer(Modifier.height(20.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Verbatim", style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.weight(1f))
-            InputPicker(enabled = !busy)
-        }
-        Spacer(Modifier.height(14.dp))
-        LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(Preset.entries) { p ->
-                FilterChip(
-                    selected = preset == p.name,
-                    onClick = { Graph.settings.applyPreset(p) },
-                    enabled = !busy,
-                    label = { Text(p.label) },
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer),
-                )
+    val headerSection: @Composable ColumnScope.() -> Unit = {
+            Spacer(Modifier.height(20.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Verbatim", style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.weight(1f))
+                InputPicker(enabled = !busy)
             }
-            if (preset == Settings.CUSTOM) item {
-                FilterChip(selected = true, onClick = {}, enabled = !busy, label = { Text("Custom") })
+            Spacer(Modifier.height(14.dp))
+            LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(Preset.entries) { p ->
+                    FilterChip(
+                        selected = preset == p.name,
+                        onClick = { Graph.settings.applyPreset(p) },
+                        enabled = !busy,
+                        label = { Text(p.label) },
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer),
+                    )
+                }
+                if (preset == Settings.CUSTOM) item {
+                    FilterChip(selected = true, onClick = {}, enabled = !busy, label = { Text("Custom") })
+                }
             }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            Preset.entries.firstOrNull { it.name == preset }?.description?.let { "$it · ${config.summary()}" } ?: config.summary(),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.fillMaxWidth(),
-        )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                Preset.entries.firstOrNull { it.name == preset }?.description?.let { "$it · ${config.summary()}" } ?: config.summary(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+            )
 
-        Spacer(Modifier.weight(1f))
 
-        Text(
-            when (state.status) {
-                RecStatus.IDLE -> "Ready"
-                RecStatus.RECORDING -> "● Recording"
-                RecStatus.PAUSED -> "Paused"
-                RecStatus.SAVING -> "Saving… ${(state.saveProgress * 100).toInt()}%"
-            },
-            style = MaterialTheme.typography.labelLarge,
-            color = when (state.status) {
-                RecStatus.RECORDING -> MaterialTheme.colorScheme.primary
-                RecStatus.PAUSED -> VColors.Warn
-                else -> MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        )
-        Text(formatDuration(state.elapsedMs, tenths = true), style = TimerStyle)
-        Spacer(Modifier.height(16.dp))
-        LiveWaveform(state.live, active = state.status == RecStatus.RECORDING, modifier = Modifier.fillMaxWidth().height(110.dp))
-        Spacer(Modifier.height(14.dp))
-        LevelMeter(state.level, active = state.active)
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.height(24.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (state.bookmarks.isNotEmpty()) {
-                Icon(Icons.Filled.Flag, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "${state.bookmarks.size} bookmark${if (state.bookmarks.size == 1) "" else "s"} · last at ${formatDuration(state.bookmarks.last())}" +
-                        (state.bookmarkLabels.lastOrNull()?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
+    }
+    val metersSection: @Composable ColumnScope.() -> Unit = {
+            Text(
+                when (state.status) {
+                    RecStatus.IDLE -> "Ready"
+                    RecStatus.RECORDING -> "● Recording"
+                    RecStatus.PAUSED -> "Paused"
+                    RecStatus.SAVING -> "Saving… ${(state.saveProgress * 100).toInt()}%"
+                },
+                style = MaterialTheme.typography.labelLarge,
+                color = when (state.status) {
+                    RecStatus.RECORDING -> MaterialTheme.colorScheme.primary
+                    RecStatus.PAUSED -> VColors.Warn
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+            Text(
+                formatDuration(state.elapsedMs, tenths = true),
+                // Keep the timer on one line even with very large system font sizes
+                style = TimerStyle.copy(fontSize = (60f / LocalDensity.current.fontScale.coerceAtLeast(1f)).sp),
+                maxLines = 1,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite; contentDescription = "Elapsed " + formatDuration(state.elapsedMs) },
+            )
+            Spacer(Modifier.height(16.dp))
+            LiveWaveform(state.live, active = state.status == RecStatus.RECORDING, modifier = Modifier.fillMaxWidth().height(110.dp))
+            Spacer(Modifier.height(14.dp))
+            LevelMeter(state.level, active = state.active)
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.height(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (state.bookmarks.isNotEmpty()) {
+                    Icon(Icons.Filled.Flag, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "${state.bookmarks.size} bookmark${if (state.bookmarks.size == 1) "" else "s"} · last at ${formatDuration(state.bookmarks.last())}" +
+                            (state.bookmarkLabels.lastOrNull()?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                }
             }
-        }
-        if (state.active && (state.liveSegments.isNotEmpty() || state.livePartial.isNotBlank())) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(76.dp),
+            if (state.active && (state.liveSegments.isNotEmpty() || state.livePartial.isNotBlank())) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(76.dp),
+                ) {
+                    Text(
+                        (state.liveSegments.takeLast(3).joinToString(" ") { it.text } + " " + state.livePartial).trim().takeLast(220),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    )
+                }
+            }
+            state.warning?.let { w ->
+                Surface(shape = RoundedCornerShape(12.dp), color = VColors.Warn.copy(alpha = 0.16f), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Warning, null, tint = VColors.Warn, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(w, style = MaterialTheme.typography.bodySmall, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    }
+                }
+            }
+            if (state.status == RecStatus.SAVING) {
+                LinearProgressIndicator(progress = { state.saveProgress }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+            }
+            state.error?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+            }
+
+
+    }
+    val controlsSection: @Composable ColumnScope.() -> Unit = {
+            RecordControls(state = state, onStart = onStart, onDiscard = { confirmDiscard = true })
+            Spacer(Modifier.height(18.dp))
+            val last = state.lastSavedId?.let { id -> library.firstOrNull { it.id == id } }
+            Box(Modifier.height(64.dp)) {
+                if (last != null && !busy) LastSavedCard(last) { onOpen(last.id); RecorderHub.clearLastSaved() }
+            }
+            Spacer(Modifier.height(12.dp))
+
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Landscape phones and big screens: meters on the left, controls on the right
+        val sideBySide = (maxWidth > maxHeight && maxHeight < 560.dp) || maxWidth >= 840.dp
+        if (sideBySide) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1.3f).fillMaxHeight().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                    headerSection()
+                    Spacer(Modifier.height(20.dp))
+                    metersSection()
+                }
+                Spacer(Modifier.width(32.dp))
+                Column(Modifier.weight(0.7f).widthIn(max = 420.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    controlsSection()
+                }
+            }
+        } else {
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = 20.dp).widthIn(max = 640.dp).align(Alignment.TopCenter),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
-                    (state.liveSegments.takeLast(3).joinToString(" ") { it.text } + " " + state.livePartial).trim().takeLast(220),
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                )
+                headerSection()
+                Spacer(Modifier.weight(1f))
+                metersSection()
+                Spacer(Modifier.weight(1f))
+                controlsSection()
             }
         }
-        if (state.status == RecStatus.SAVING) {
-            LinearProgressIndicator(progress = { state.saveProgress }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-        }
-        state.error?.let {
-            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
-        }
-
-        Spacer(Modifier.weight(1f))
-
-        RecordControls(state = state, onStart = onStart, onDiscard = { confirmDiscard = true })
-        Spacer(Modifier.height(18.dp))
-        val last = state.lastSavedId?.let { id -> library.firstOrNull { it.id == id } }
-        Box(Modifier.height(64.dp)) {
-            if (last != null && !busy) LastSavedCard(last) { onOpen(last.id); RecorderHub.clearLastSaved() }
-        }
-        Spacer(Modifier.height(12.dp))
     }
 
     if (confirmDiscard) {

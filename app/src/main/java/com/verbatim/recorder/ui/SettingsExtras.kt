@@ -87,6 +87,38 @@ fun AiSettingsSection(card: @Composable (@Composable () -> Unit) -> Unit) {
         )
     }
 
+    SectionLabel("Language & meetings")
+    card {
+        val lang by s.txLanguage.collectAsStateWithLifecycle()
+        var langOpen by remember { mutableStateOf(false) }
+        val langName = com.verbatim.recorder.transcribe.TranscriptTranslator.SPEECH_LANGUAGES.firstOrNull { it.first == lang }?.second ?: lang
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Transcription language", style = MaterialTheme.typography.bodyLarge)
+                Text("The language people speak in your recordings", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            androidx.compose.foundation.layout.Box {
+                TextButton(onClick = { langOpen = true }) { Text(langName) }
+                androidx.compose.material3.DropdownMenu(expanded = langOpen, onDismissRequest = { langOpen = false }) {
+                    com.verbatim.recorder.transcribe.TranscriptTranslator.SPEECH_LANGUAGES.forEach { (tag, name) ->
+                        androidx.compose.material3.DropdownMenuItem(text = { Text(name) }, onClick = { s.setTxLanguage(tag); langOpen = false })
+                    }
+                }
+            }
+        }
+        Text(
+            "Other languages work offline once your phone has their speech pack (Settings › System › Languages › Speech on Pixels).",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        SettingsDivider()
+        val cal by s.calendarTitles.collectAsStateWithLifecycle()
+        val calPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> s.setCalendarTitles(ok) }
+        SettingSwitch("Meeting mode", "Name recordings after the calendar event happening now; attendees become speaker-name suggestions", cal) { on ->
+            if (on && !com.verbatim.recorder.meeting.CalendarLookup.hasPermission(ctx)) calPermission.launch(android.Manifest.permission.READ_CALENDAR)
+            else s.setCalendarTitles(on)
+        }
+    }
+
     SectionLabel("Long recordings")
     card {
         Text("Split into a new file every", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 6.dp))
@@ -240,8 +272,32 @@ fun DriveSection(card: @Composable (@Composable () -> Unit) -> Unit) {
         if (ok) turnOn() else error = "Google Drive access wasn't granted."
     }
 
-    SectionLabel("Cloud backup")
+    SectionLabel("Backup")
     card {
+        val folder by s.backupFolder.collectAsStateWithLifecycle()
+        val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) {
+                runCatching {
+                    ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                }
+                s.setBackupFolder(uri.toString())
+                val n = com.verbatim.recorder.backup.FolderBackup.enqueueAll(ctx)
+                Toast.makeText(ctx, "Copying $n recordings to the folder", Toast.LENGTH_SHORT).show()
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Backup folder", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    if (folder.isBlank()) "Copy new recordings to an SD card, USB drive or a sync app's folder"
+                    else "Copying to: " + (com.verbatim.recorder.backup.FolderBackup.folderName(ctx) ?: "folder"),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (folder.isBlank()) TextButton(onClick = { pickFolder.launch(null) }) { Text("Choose") }
+            else TextButton(onClick = { s.setBackupFolder("") }) { Text("Stop") }
+        }
+        SettingsDivider()
         SettingSwitch("Google Drive", "Upload every new recording to a Verbatim folder in your Drive", enabled) { on ->
             if (!on) { s.setDriveBackup(false); return@SettingSwitch }
             Identity.getAuthorizationClient(ctx).authorize(DriveBackup.authRequest())

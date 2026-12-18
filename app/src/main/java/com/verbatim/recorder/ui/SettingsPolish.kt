@@ -28,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Replay
@@ -109,6 +110,9 @@ fun AppearanceSection(card: @Composable (@Composable () -> Unit) -> Unit) {
         }
         SettingsDivider()
         SettingSwitch("Haptics", "Small vibrations when you record, stop or bookmark", haptics) { s.setHaptics(it) }
+        SettingsDivider()
+        val hc by s.highContrast.collectAsStateWithLifecycle()
+        SettingSwitch("High contrast", "Stronger text and outlines for easier reading", hc) { s.setHighContrast(it) }
     }
 }
 
@@ -256,6 +260,26 @@ fun AboutExtras() {
         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL))) }
     }
     NavRow(Icons.Filled.Replay, "Show welcome again", "Re-run the first-time setup") { Graph.settings.setOnboarded(false) }
+    var keys by remember { mutableStateOf(false) }
+    NavRow(Icons.Filled.Keyboard, "Keyboard shortcuts", "For Chromebooks and tablets with a keyboard") { keys = true }
+    if (keys) {
+        AlertDialog(
+            onDismissRequest = { keys = false },
+            title = { Text("Keyboard shortcuts") },
+            text = {
+                Column {
+                    Shortcuts.help.forEach { (k, d) ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            Text(k, style = MaterialTheme.typography.labelLarge.copy(fontFamily = Mono), modifier = Modifier.width(130.dp))
+                            Text(d, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    Text("Right-click a recording for more options.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+                }
+            },
+            confirmButton = { TextButton(onClick = { keys = false }) { Text("Close") } },
+        )
+    }
     if (reporting) {
         var note by remember { mutableStateOf("") }
         AlertDialog(

@@ -40,6 +40,11 @@ class Recorder(
     @Volatile var error: String? = null
         private set
 
+    /** Live recording-quality hint (too quiet, clipping, muffled), or null when all good. */
+    @Volatile var quality: String? = null
+        private set
+    private val qa = QualityMeter(sampleRate, channels)
+
     /** Receives the exact samples being saved (live transcription). Called on the capture thread. */
     @Volatile var tap: ((ShortArray, Int) -> Unit)? = null
 
@@ -174,6 +179,7 @@ class Recorder(
                 if (liveSamples >= samplesPerPeak) { pushLive(if (paused) 0f else livePeak); livePeak = 0f; liveSamples = 0 }
 
                 if (paused) continue
+                qa.add(buf, n)?.let { quality = it.ifEmpty { null } }
 
                 if (config.skipSilence) {
                     val rms = sqrt(sumSq / n)
@@ -215,5 +221,57 @@ class Recorder(
         const val LIVE_BARS = 90
         private const val SILENCE_RMS = 260.0      // about -42 dBFS
         private const val SILENCE_HOLD_MS = 1500L  // keep natural pauses, drop long gaps
+    }
+}
+
+/**
+ * Watches the incoming audio in 3-second windows and flags common problems early,
+ * while there's still time to fix them. Pure Kotlin; unit-tested.
+ */
+class QualityMeter(private val sampleRate: Int, private val channels: Int = 1) {
+    private val window = sampleRate * channels * 3
+    private var count = 0
+    private var clipped = 0
+    private var speechFrames = 0
+    private var speechRmsSum = 0.0
+    private var dullFrames = 0
+    private var dullStreak = 0
+
+    /** Returns a new hint ("" = clear) at the end of each window, else null. */
+    fun add(buf: ShortArray, n: Int): String? {
+        var e = 0.0
+        var d = 0.0
+        var prev = buf[0].toInt()
+        for (i in 0 until n) {
+            val v = buf[i].toInt()
+            if (v >= 32700 || v <= -32700) clipped++
+            e += v.toDouble() * v
+            val dv = (v - prev).toDouble()
+            d += dv * dv
+            prev = v
+        }
+        val rms = kotlin.math.sqrt(e / n)
+        if (rms > 150) {
+            speechFrames++
+            speechRmsSum += rms
+            // "Brightness" as an equivalent frequency: muffled audio (mic in a pocket) has very little top end
+            if (channels == 1) {
+                val ratio = d / (e + 1e-9)
+                val feq = sampleRate / (2 * Math.PI) * kotlin.math.sqrt(ratio)
+                if (feq < 260) dullFrames++
+            }
+        }
+        count += n
+        if (count < window) return null
+        val dull = speechFrames > 10 && dullFrames > speechFrames * 0.8
+        dullStreak = if (dull) dullStreak + 1 else 0
+        val result = when {
+            clipped > count / 1000 -> "Clipping: lower the input boost or move the mic back a little"
+            speechFrames > 10 && speechRmsSum / speechFrames < 550 -> "Very quiet: move closer or raise the input boost"
+            dullStreak >= 2 -> "Sounds muffled: is the mic covered by a pocket or case?"
+            else -> ""
+        }
+        count = 0; clipped = 0; speechFrames = 0; speechRmsSum = 0.0; dullFrames = 0
+        return result
     }
 }

@@ -34,6 +34,11 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.ViewHeadline
@@ -79,6 +84,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -94,6 +102,26 @@ private const val ALL = "all"
 private const val STARRED = "starred"
 private const val TRASH = "trash"
 private const val PRIVATE = "private"
+
+/** Built-in "smart folders": saved searches that fill themselves. */
+private val SMART_FOLDERS = listOf(
+    "s:week" to "This week",
+    "s:meetings" to "Meetings",
+    "s:actions" to "Action items",
+    "s:untranscribed" to "Not transcribed",
+    "s:long" to "Over 30 min",
+)
+
+private fun dayKey(ts: Long) = java.time.Instant.ofEpochMilli(ts).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
+
+private fun smartMatch(key: String, r: Recording): Boolean = when (key) {
+    "s:week" -> r.createdAt > System.currentTimeMillis() - 7L * 24 * 3600 * 1000
+    "s:meetings" -> r.preset.equals("Meeting", true) || r.attendees.isNotEmpty() || r.segments.any { it.speaker >= 1 }
+    "s:actions" -> r.actionItems.isNotEmpty()
+    "s:untranscribed" -> r.segments.isEmpty() && r.transcript.isNullOrBlank()
+    "s:long" -> r.durationMs > 30 * 60_000L
+    else -> false
+}
 
 @Composable
 fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
@@ -113,6 +141,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
     val compact by Graph.settings.compact.collectAsStateWithLifecycle()
     val privateVisible by AppLock.privateVisible.collectAsStateWithLifecycle()
     var sortMenu by remember { mutableStateOf(false) }
+    var calendar by rememberSaveable { mutableStateOf(false) }
     val activity = ctx as? androidx.fragment.app.FragmentActivity
 
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -151,6 +180,8 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
                     filter == TRASH -> r.trashedAt != null
                     r.trashedAt != null -> false
                     filter == PRIVATE -> r.isPrivate
+                    filter.startsWith("s:") -> smartMatch(filter, r)
+                    filter.startsWith("d:") -> dayKey(r.createdAt) == filter.removePrefix("d:")
                     filter == STARRED -> r.starred
                     filter.startsWith("f:") -> r.folder == filter.removePrefix("f:")
                     filter.startsWith("t:") -> filter.removePrefix("t:") in r.tags
@@ -215,6 +246,9 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
                 IconButton(onClick = { importer.launch(arrayOf("audio/*")) }, enabled = !importing) {
                     Icon(Icons.Filled.UploadFile, "Import audio")
                 }
+                IconButton(onClick = { calendar = !calendar }) {
+                    Icon(if (calendar) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.CalendarMonth, if (calendar) "List view" else "Calendar view")
+                }
                 Box {
                     IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Filled.Sort, "Sort and view") }
                     DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
@@ -262,6 +296,8 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
             val chips = buildList {
                 add(ALL to "All")
                 add(STARRED to "Starred")
+                SMART_FOLDERS.forEach { (k, l) -> if (live.any { smartMatch(k, it) }) add(k to l) }
+                if (filter.startsWith("d:")) add(filter to java.time.LocalDate.parse(filter.removePrefix("d:")).format(java.time.format.DateTimeFormatter.ofPattern("MMM d")))
                 folders.forEach { add("f:$it" to it) }
                 tags.forEach { add("t:$it" to "#$it") }
                 live.map { it.color }.filter { it > 0 }.distinct().sorted().forEach { add("c:$it" to "") }
@@ -306,7 +342,9 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
             }
         }
 
-        if (shown.isEmpty()) {
+        if (calendar && !selecting) {
+            MonthCalendar(live) { day -> filter = "d:$day"; calendar = false }
+        } else if (shown.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Filled.GraphicEq, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(40.dp))
@@ -338,6 +376,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
                         )
                     }
                     items(recs, key = { it.id }) { r ->
+                        Box(Modifier.animateItem()) {
                         RecordingRow(
                             r,
                             query = query,
@@ -354,6 +393,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
                             },
                             onLongClick = { selection = selection + r.id },
                         )
+                        }
                     }
                 }
             }
@@ -433,6 +473,7 @@ private fun RecordingRow(
     onLongClick: () -> Unit,
 ) {
     val lib = Graph.library
+    var contextMenu by remember { mutableStateOf(false) }
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = when {
@@ -445,8 +486,21 @@ private fun RecordingRow(
             .padding(vertical = if (compact) 2.dp else 4.dp)
             .clip(RoundedCornerShape(if (compact) 10.dp else 16.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .pointerInput(Unit) {
+                // Right-click (mouse/trackpad) opens a context menu
+                awaitPointerEventScope {
+                    while (true) {
+                        val e = awaitPointerEvent()
+                        if (e.type == PointerEventType.Press && e.buttons.isSecondaryPressed) {
+                            contextMenu = true
+                            e.changes.forEach { it.consume() }
+                        }
+                    }
+                }
+            }
             .animateContentSize(),
     ) {
+        RowContextMenu(r, expanded = contextMenu, onDismiss = { contextMenu = false }, onOpen = onClick)
         if (compact) { CompactRow(r, selecting, selected); return@Surface }
         Row(Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (selecting) {
@@ -553,5 +607,97 @@ private fun CompactRow(r: Recording, selecting: Boolean, selected: Boolean) {
             style = MaterialTheme.typography.labelSmall.copy(fontFamily = Mono),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+@Composable
+private fun RowContextMenu(r: Recording, expanded: Boolean, onDismiss: () -> Unit, onOpen: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val lib = Graph.library
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        DropdownMenuItem(text = { Text("Open") }, onClick = { onDismiss(); onOpen() })
+        DropdownMenuItem(
+            text = { Text(if (r.starred) "Unstar" else "Star") },
+            onClick = { onDismiss(); lib.update(r.id) { it.copy(starred = !it.starred) } },
+        )
+        DropdownMenuItem(text = { Text("Share") }, onClick = {
+            onDismiss()
+            scope.launch {
+                val i = withContext(Dispatchers.IO) { runCatching { lib.shareIntent(r) }.getOrNull() }
+                if (i != null) ctx.startActivity(i)
+            }
+        })
+        DropdownMenuItem(
+            text = { Text(if (r.isPrivate) "Remove from Private" else "Move to Private") },
+            onClick = { onDismiss(); lib.update(r.id) { it.copy(isPrivate = !it.isPrivate) } },
+        )
+        if (r.trashedAt == null) {
+            DropdownMenuItem(text = { Text("Move to trash", color = MaterialTheme.colorScheme.error) }, onClick = {
+                onDismiss()
+                Playback.unloadIf(r.id)
+                lib.trash(r.id)
+                UndoBus.show("Moved to trash") { lib.restore(r.id) }
+            })
+        }
+    }
+}
+
+/** Month grid with a dot per day that has recordings; tap a day to list them. */
+@Composable
+private fun MonthCalendar(recs: List<Recording>, onDay: (String) -> Unit) {
+    var month by remember { mutableStateOf(java.time.YearMonth.now()) }
+    val counts = remember(recs) { recs.groupingBy { dayKey(it.createdAt) }.eachCount() }
+    val first = month.atDay(1)
+    val lead = (first.dayOfWeek.value + 6) % 7 // Monday first
+    val days = month.lengthOfMonth()
+    val today = java.time.LocalDate.now()
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month") }
+            Text(
+                month.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy")),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            IconButton(onClick = { month = month.plusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month") }
+        }
+        Row {
+            listOf("M", "T", "W", "T", "F", "S", "S").forEach {
+                Text(it, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        val cells = lead + days
+        for (week in 0 until (cells + 6) / 7) {
+            Row(Modifier.fillMaxWidth()) {
+                for (d in 0 until 7) {
+                    val dayNum = week * 7 + d - lead + 1
+                    Box(Modifier.weight(1f).aspectRatio(1f).padding(2.dp), contentAlignment = Alignment.Center) {
+                        if (dayNum in 1..days) {
+                            val date = month.atDay(dayNum)
+                            val n = counts[date.toString()] ?: 0
+                            Surface(
+                                shape = CircleShape,
+                                color = when {
+                                    n > 0 -> MaterialTheme.colorScheme.primaryContainer
+                                    date == today -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                    else -> Color.Transparent
+                                },
+                                modifier = Modifier.fillMaxSize().clip(CircleShape).combinedClickable(enabled = n > 0, onClick = { onDay(date.toString()) }),
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                    Text("$dayNum", style = MaterialTheme.typography.bodyMedium)
+                                    if (n > 0) Text("$n", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Text("Tap a highlighted day to see its recordings.", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
     }
 }

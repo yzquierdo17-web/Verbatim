@@ -55,6 +55,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -84,7 +87,7 @@ import com.verbatim.recorder.service.RecorderHub
 import kotlinx.coroutines.delay
 
 /** One-shot request coming from a tile, shortcut, widget, schedule or notification. */
-data class LaunchRequest(val action: String, val durationMin: Int = 0, val title: String? = null)
+data class LaunchRequest(val action: String, val durationMin: Int = 0, val title: String? = null, val recordingId: String? = null)
 
 class MainActivity : FragmentActivity() {
     private var request by mutableStateOf<LaunchRequest?>(null)
@@ -100,6 +103,23 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    @Suppress("DEPRECATION")
+    private fun showOverLockScreen(on: Boolean) {
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(on)
+            setTurnScreenOn(on)
+        } else {
+            val flags = android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            if (on) window.addFlags(flags) else window.clearFlags(flags)
+        }
+    }
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (super.dispatchKeyEvent(event)) return true
+        if (event.action != android.view.KeyEvent.ACTION_DOWN || event.repeatCount > 0) return false
+        return Shortcuts.handle(this, event)
+    }
+
     override fun onStart() {
         super.onStart()
         AppLock.onStart()
@@ -107,7 +127,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        setShowWhenLocked(false)
+        showOverLockScreen(false)
         AppLock.onStop()
     }
 
@@ -122,20 +142,23 @@ class MainActivity : FragmentActivity() {
         if (notifId >= 0) getSystemService(android.app.NotificationManager::class.java).cancel(notifId)
         if (action == ACTION_QUICK_RECORD && notifId >= 0) {
             // Only scheduled starts may appear over the lock screen; the library stays private
-            setShowWhenLocked(true)
-            setTurnScreenOn(true)
+            showOverLockScreen(true)
         }
         return toRequestInner()
     }
 
     private fun Intent.toRequestInner(): LaunchRequest? = when (action) {
-        ACTION_QUICK_RECORD, ACTION_OPEN_PLAYER -> LaunchRequest(action!!, getIntExtra(EXTRA_DURATION_MIN, 0), getStringExtra(EXTRA_TITLE))
+        ACTION_QUICK_RECORD, ACTION_OPEN_PLAYER, ACTION_OPEN_LIBRARY, ACTION_OPEN_RECORDING ->
+            LaunchRequest(action!!, getIntExtra(EXTRA_DURATION_MIN, 0), getStringExtra(EXTRA_TITLE), getStringExtra(EXTRA_RECORDING_ID))
         else -> null
     }
 
     companion object {
         const val ACTION_QUICK_RECORD = "com.verbatim.recorder.QUICK_RECORD"
         const val ACTION_OPEN_PLAYER = "com.verbatim.recorder.OPEN_PLAYER"
+        const val ACTION_OPEN_LIBRARY = "com.verbatim.recorder.OPEN_LIBRARY"
+        const val ACTION_OPEN_RECORDING = "com.verbatim.recorder.OPEN_RECORDING"
+        const val EXTRA_RECORDING_ID = "recording_id"
         const val EXTRA_DURATION_MIN = "duration_min"
         const val EXTRA_TITLE = "title"
         const val EXTRA_NOTIFICATION_ID = "notification_id"
@@ -183,8 +206,20 @@ fun VerbatimRoot(request: LaunchRequest?, onRequestConsumed: () -> Unit) {
                 if (state.status == RecStatus.IDLE) startRecording(r)
             }
             MainActivity.ACTION_OPEN_PLAYER -> Playback.currentId.value?.let { openId = it }
+            MainActivity.ACTION_OPEN_LIBRARY -> { tab = 1; openId = null }
+            MainActivity.ACTION_OPEN_RECORDING -> r.recordingId?.let { tab = 1; openId = it }
         }
         onRequestConsumed()
+    }
+
+    LaunchedEffect(Unit) {
+        Shortcuts.ui.collect { sc ->
+            when (sc) {
+                UiShortcut.ClosePlayer -> openId = null
+                is UiShortcut.Tab -> { tab = sc.index; openId = null }
+                UiShortcut.StartRecording -> { tab = 0; startRecording() }
+            }
+        }
     }
 
     val view = LocalView.current
@@ -219,10 +254,18 @@ fun VerbatimRoot(request: LaunchRequest?, onRequestConsumed: () -> Unit) {
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Window size classes: compact phone < 600dp ≤ medium (foldable/tablet portrait) < 840dp ≤ expanded
+        val useRail = maxWidth >= 600.dp
         val wide = maxWidth >= 840.dp
+        val threePane = maxWidth >= 1200.dp
         val splitLibrary = wide && tab == 1
         var lastOpen by remember { mutableStateOf<String?>(null) }
         if (openId != null) lastOpen = openId
+        val tabs = listOf(
+            Triple("Record", Icons.Filled.Mic, 0),
+            Triple("Library", Icons.Filled.LibraryMusic, 1),
+            Triple("Settings", Icons.Filled.Tune, 2),
+        )
 
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
@@ -230,12 +273,8 @@ fun VerbatimRoot(request: LaunchRequest?, onRequestConsumed: () -> Unit) {
             bottomBar = {
                 Column {
                     if (nowPlaying != null && openId == null) MiniPlayer(onOpen = { openId = nowPlaying })
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                        listOf(
-                            Triple("Record", Icons.Filled.Mic, 0),
-                            Triple("Library", Icons.Filled.LibraryMusic, 1),
-                            Triple("Settings", Icons.Filled.Tune, 2),
-                        ).forEach { (label, icon, i) ->
+                    if (!useRail) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        tabs.forEach { (label, icon, i) ->
                             NavigationBarItem(
                                 selected = tab == i,
                                 onClick = { tab = i },
@@ -248,17 +287,32 @@ fun VerbatimRoot(request: LaunchRequest?, onRequestConsumed: () -> Unit) {
                 }
             },
         ) { pad ->
-            Crossfade(targetState = tab, animationSpec = tween(220), modifier = Modifier.padding(pad).fillMaxSize(), label = "tabs") { t ->
+            Row(Modifier.padding(pad).fillMaxSize()) {
+                if (useRail) {
+                    NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        Spacer(Modifier.size(12.dp))
+                        tabs.forEach { (label, icon, i) ->
+                            NavigationRailItem(
+                                selected = tab == i,
+                                onClick = { tab = i },
+                                icon = { Icon(if (i == 0 && state.active) Icons.Filled.GraphicEq else icon, contentDescription = label) },
+                                label = { Text(label) },
+                                colors = NavigationRailItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer),
+                            )
+                        }
+                    }
+                }
+            Crossfade(targetState = tab, animationSpec = tween(220), modifier = Modifier.weight(1f).fillMaxHeight(), label = "tabs") { t ->
                 Box(Modifier.fillMaxSize()) {
                 when (t) {
                     0 -> RecordScreen(state = state, onStart = { startRecording() }, onOpen = { openId = it })
                     1 -> if (splitLibrary) {
                         Row(Modifier.fillMaxSize()) {
-                            Box(Modifier.weight(0.42f).fillMaxHeight()) { LibraryScreen(onOpen = { openId = it }, selectedId = openId) }
+                            Box(Modifier.weight(if (threePane) 0.3f else 0.42f).fillMaxHeight()) { LibraryScreen(onOpen = { openId = it }, selectedId = openId) }
                             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            Box(Modifier.weight(0.58f).fillMaxHeight()) {
+                            Box(Modifier.weight(if (threePane) 0.7f else 0.58f).fillMaxHeight()) {
                                 val id = openId
-                                if (id != null) PlayerScreen(id = id, onClose = { openId = null }, embedded = true)
+                                if (id != null) PlayerScreen(id = id, onClose = { openId = null }, embedded = true, twoPane = threePane)
                                 else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                     Text("Select a recording", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -269,13 +323,14 @@ fun VerbatimRoot(request: LaunchRequest?, onRequestConsumed: () -> Unit) {
                 }
                 }
             }
+            }
         }
         AnimatedVisibility(
             visible = !splitLibrary && openId != null,
             enter = slideInHorizontally(tween(260)) { it } + fadeIn(tween(200)),
             exit = slideOutHorizontally(tween(220)) { it } + fadeOut(tween(180)),
         ) {
-            lastOpen?.let { id -> PlayerScreen(id = id, onClose = { openId = null }) }
+            lastOpen?.let { id -> PlayerScreen(id = id, onClose = { openId = null }, twoPane = wide) }
         }
         if (lockOn && locked) LockScreen(recording = state.active)
     }

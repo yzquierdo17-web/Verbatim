@@ -14,6 +14,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -35,8 +37,15 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import com.verbatim.recorder.insights.Ask
+import com.verbatim.recorder.transcribe.TranscriptTranslator
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.AutoFixHigh
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -163,13 +172,23 @@ private sealed interface PItem {
 private val MARK_LABELS = listOf("Important", "Question", "Follow up", "Idea", "Decision")
 
 @Composable
-fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false) {
+fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, twoPane: Boolean = false) {
     val ctx = LocalContext.current
     val view = LocalView.current
     val lib = Graph.library
     val all by lib.items.collectAsStateWithLifecycle()
     val rec = all.firstOrNull { it.id == id }
-    BackHandler(onBack = onClose)
+    // Predictive back: the player shrinks and slides with your swipe, then closes
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    PredictiveBackHandler { events ->
+        try {
+            events.collect { backProgress = it.progress }
+            onClose()
+        } catch (e: CancellationException) {
+            backProgress = 0f
+            throw e
+        }
+    }
     if (rec == null) {
         LaunchedEffect(Unit) { onClose() }
         return
@@ -178,6 +197,7 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false) {
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val listState = rememberLazyListState()
+    val txListState = rememberLazyListState()
     val file = remember(rec.fileName) { lib.file(rec) }
     val peaks = remember(rec.fileName) { lib.peaks(rec.id) ?: ByteArray(0) }
 
@@ -217,6 +237,9 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false) {
     var question by rememberSaveable { mutableStateOf("") }
     var asking by remember { mutableStateOf(false) }
     var answer by remember(rec.id) { mutableStateOf<Ask.Answer?>(null) }
+    var showLang by remember(rec.id) { mutableStateOf<String?>(null) }
+    var translating by remember { mutableStateOf<String?>(null) }
+    var pickLanguage by remember { mutableStateOf(false) }
 
     LaunchedEffect(isCurrent) {
         while (isCurrent) {
@@ -251,7 +274,14 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false) {
     val matches = remember(rec.segments, findQuery) {
         if (findQuery.isBlank()) emptyList() else rec.segments.indices.filter { rec.segments[it].text.contains(findQuery, ignoreCase = true) }
     }
-    val items = remember(rec, transcribing) {
+    val txItems = remember(rec, transcribing) {
+        buildList {
+            add(PItem.TranscriptTitle)
+            if (rec.segments.isNotEmpty() && !transcribing) rec.segments.forEachIndexed { i, sg -> add(PItem.Line(i, sg)) }
+            else add(PItem.TranscriptBody)
+        }
+    }
+    val mainItems = remember(rec, transcribing) {
         buildList {
             add(PItem.Header); add(PItem.Wave); add(PItem.Controls)
             if (rec.bookmarks.isNotEmpty()) {
@@ -260,32 +290,40 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false) {
             }
             val hasText = rec.segments.isNotEmpty() || !rec.transcript.isNullOrBlank()
             if (hasText) { add(PItem.Summary); add(PItem.AskCard) }
-            add(PItem.TranscriptTitle)
-            if (rec.segments.isNotEmpty() && !transcribing) rec.segments.forEachIndexed { i, sg -> add(PItem.Line(i, sg)) }
-            else add(PItem.TranscriptBody)
-            add(PItem.Notes)
         }
     }
-    val firstLine = items.indexOfFirst { it is PItem.Line }
+    // Phones: one scrolling list. Big screens: player on the left, transcript on the right.
+    val items = if (twoPane) mainItems + PItem.Notes else mainItems + txItems + PItem.Notes
+    val txList = if (twoPane) txItems else items
+    val txScroll = if (twoPane) txListState else listState
+    val firstLine = txList.indexOfFirst { it is PItem.Line }
     val currentLine by remember(rec.segments) { derivedStateOf { rec.segments.indexOfLast { pos >= it.startMs } } }
 
     // Follow along: keep the current line in view while playing (pauses while you scroll)
     LaunchedEffect(currentLine, follow, playing) {
-        if (follow && playing && currentLine >= 0 && firstLine >= 0 && !listState.isScrollInProgress) {
+        if (follow && playing && currentLine >= 0 && firstLine >= 0 && !txScroll.isScrollInProgress) {
             val target = firstLine + currentLine
-            val visible = listState.layoutInfo.visibleItemsInfo
+            val visible = txScroll.layoutInfo.visibleItemsInfo
             val inView = visible.any { it.index == target } && visible.lastOrNull()?.index != target
-            if (!inView) listState.animateScrollToItem(target, scrollOffset = -240)
+            if (!inView) txScroll.animateScrollToItem(target, scrollOffset = -240)
         }
     }
     fun jumpToMatch(i: Int) {
         if (matches.isEmpty() || firstLine < 0) return
         findIndex = (i + matches.size) % matches.size
-        scope.launch { listState.animateScrollToItem(firstLine + matches[findIndex], scrollOffset = -200) }
+        scope.launch { txScroll.animateScrollToItem(firstLine + matches[findIndex], scrollOffset = -200) }
     }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        modifier = if (embedded) Modifier else Modifier.graphicsLayer {
+            val p = backProgress
+            scaleX = 1f - 0.08f * p
+            scaleY = 1f - 0.08f * p
+            translationX = p * 40.dp.toPx()
+            shape = RoundedCornerShape((24 * p).dp)
+            clip = p > 0f
+        },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
@@ -321,6 +359,8 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false) {
                             DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Filled.Edit, null) }, onClick = { menuOpen = false; dialog = "rename" })
                             DropdownMenuItem(text = { Text("Move to folder") }, leadingIcon = { Icon(Icons.Filled.Folder, null) }, onClick = { menuOpen = false; dialog = "folder" })
                             DropdownMenuItem(text = { Text("Trim or cut") }, leadingIcon = { Icon(Icons.Filled.ContentCut, null) }, onClick = { menuOpen = false; Playback.pause(); dialog = "edit" })
+                            DropdownMenuItem(text = { Text("Share a clip") }, leadingIcon = { Icon(Icons.Filled.Movie, null) }, onClick = { menuOpen = false; Playback.pause(); dialog = "clip" })
+                            DropdownMenuItem(text = { Text("Clean up audio") }, leadingIcon = { Icon(Icons.Filled.AutoFixHigh, null) }, onClick = { menuOpen = false; Playback.pause(); dialog = "clean" })
                             DropdownMenuItem(text = { Text("Export notes & transcript") }, leadingIcon = { Icon(Icons.Filled.Description, null) }, onClick = { menuOpen = false; dialog = "export" })
                             DropdownMenuItem(
                                 text = { Text(if (rec.isPrivate) "Remove from Private" else "Move to Private") },
@@ -362,12 +402,8 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false) {
             )
         },
     ) { pad ->
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.padding(pad).fillMaxSize().imePadding(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp),
-        ) {
-            items(items, key = { k -> when (k) { is PItem.Line -> "line${k.index}"; is PItem.Mark -> "mark${k.index}"; else -> k.toString() } }) { item ->
+        val itemKey: (PItem) -> Any = { k -> when (k) { is PItem.Line -> "line${k.index}"; is PItem.Mark -> "mark${k.index}"; else -> k.toString() } }
+        val renderItem: @Composable (PItem) -> Unit = { item ->
                 when (item) {
                     PItem.Header -> Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -631,6 +667,27 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false) {
                             }
                         }
                         if (rec.segments.isNotEmpty()) {
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (rec.translations.isNotEmpty()) {
+                                    FilterChip(selected = showLang == null, onClick = { showLang = null }, label = { Text("Original") })
+                                    rec.translations.keys.forEach { tag ->
+                                        FilterChip(
+                                            selected = showLang == tag, onClick = { showLang = tag },
+                                            label = { Text(java.util.Locale.forLanguageTag(tag).getDisplayLanguage(java.util.Locale.getDefault()).replaceFirstChar { it.uppercase() }) },
+                                        )
+                                    }
+                                }
+                                AssistChip(
+                                    onClick = { pickLanguage = true },
+                                    enabled = translating == null,
+                                    label = { Text("Translate") },
+                                    leadingIcon = { Icon(Icons.Filled.Translate, null, Modifier.size(16.dp)) },
+                                )
+                            }
+                            translating?.let {
+                                Text(it, style = MaterialTheme.typography.labelMedium)
+                                LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 4.dp))
+                            }
                             OutlinedTextField(
                                 value = findQuery,
                                 onValueChange = { findQuery = it; findIndex = 0 },
@@ -693,7 +750,8 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false) {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.width(48.dp).padding(top = 2.dp),
                                 )
-                                Text(highlight(s.text, findQuery, MaterialTheme.colorScheme.secondary), style = MaterialTheme.typography.bodyMedium)
+                                val shown = showLang?.let { rec.translations[it]?.getOrNull(i) } ?: s.text
+                                Text(highlight(shown, findQuery, MaterialTheme.colorScheme.secondary), style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                         if (i == rec.segments.lastIndex) {
@@ -764,6 +822,22 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false) {
                         )
                     }
                 }
+        }
+        val listMod = Modifier.padding(pad).fillMaxSize().imePadding()
+        val content = PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp)
+        if (twoPane) {
+            Row(listMod) {
+                LazyColumn(state = listState, modifier = Modifier.weight(0.5f).fillMaxHeight(), contentPadding = content) {
+                    items(items, key = itemKey) { renderItem(it) }
+                }
+                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                LazyColumn(state = txListState, modifier = Modifier.weight(0.5f).fillMaxHeight(), contentPadding = content) {
+                    items(txItems, key = itemKey) { renderItem(it) }
+                }
+            }
+        } else {
+            LazyColumn(state = listState, modifier = listMod, contentPadding = content) {
+                items(items, key = itemKey) { renderItem(it) }
             }
         }
     }
@@ -801,10 +875,50 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false) {
             }
         }
         "export" -> ExportDialog(rec, onDismiss = { dialog = null })
+        "clean" -> CleanDialog(onDismiss = { dialog = null }) { opts ->
+            dialog = null
+            busy = "Cleaning up audio…"
+            Playback.unloadIf(rec.id)
+            scope.launch {
+                val r = withContext(Dispatchers.IO) {
+                    runCatching { lib.cleanUp(rec, opts) { p -> scope.launch(Dispatchers.Main) { busy = "Cleaning up audio… ${(p * 100).toInt()}%" } } }
+                }
+                busy = null
+                if (r.isSuccess) {
+                    Haptics.perform(view, Haptics.Kind.START)
+                    val rid = rec.id
+                    UndoBus.show("Audio cleaned up") { scope.launch(Dispatchers.IO) { lib.undoEdit(rid) } }
+                } else toast("Clean-up failed: ${r.exceptionOrNull()?.message}")
+            }
+        }
+        "clip" -> ClipDialog(peaks = peaks, durationMs = duration, hasTranscript = rec.segments.isNotEmpty(), onDismiss = { dialog = null }) { range, video ->
+            dialog = null
+            busy = if (video) "Making video…" else "Making clip…"
+            val accent = android.graphics.Color.argb(255, 255, 90, 95)
+            scope.launch {
+                val f = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val tmp = java.io.File(ctx.cacheDir, "clip").apply { mkdirs() }
+                        val dir = lib.shareDir().apply { listFiles()?.forEach { it.delete() } }
+                        if (video) com.verbatim.recorder.export.ClipMaker.videoClip(lib, rec, range, accent, dir, tmp) { p ->
+                            scope.launch(Dispatchers.Main) { busy = "Making video… ${(p * 100).toInt()}%" }
+                        } else com.verbatim.recorder.export.ClipMaker.audioClip(lib, rec, range, dir, tmp)
+                    }
+                }
+                busy = null
+                f.onSuccess { file ->
+                    val mime = if (video) "video/mp4" else "audio/mp4"
+                    ctx.startActivity(Intent.createChooser(
+                        Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, lib.uriFor(file)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                        "Share clip",
+                    ))
+                }.onFailure { toast("Couldn't make the clip: ${it.message}") }
+            }
+        }
     }
     if (renameSpeaker >= 0) {
         val sp = renameSpeaker
-        TextFieldDialog("Name this speaker", rec.speakerNames[sp] ?: "", onDismiss = { renameSpeaker = -1 }) { name ->
+        TextFieldDialog("Name this speaker", rec.speakerNames[sp] ?: "", suggestions = rec.attendees.filter { it !in rec.speakerNames.values }, onDismiss = { renameSpeaker = -1 }) { name ->
             lib.update(rec.id) { r ->
                 val names = if (name.isBlank()) r.speakerNames - sp else r.speakerNames + (sp to name)
                 val updated = r.copy(speakerNames = names)
@@ -822,12 +936,12 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false) {
             onDelete = {
                 lib.update(rec.id) { r ->
                     val segs = r.segments.filterIndexed { k, _ -> k != li }
-                    r.copy(segments = segs, transcript = Transcriber.plainText(segs) { r.speakerName(it) })
+                    r.copy(segments = segs, translations = emptyMap(), transcript = Transcriber.plainText(segs) { r.speakerName(it) })
                 }
                 UndoBus.show("Line deleted") {
                     lib.update(rec.id) { r ->
                         val segs = (r.segments + before).sortedBy { it.startMs }
-                        r.copy(segments = segs, transcript = Transcriber.plainText(segs) { r.speakerName(it) })
+                        r.copy(segments = segs, translations = emptyMap(), transcript = Transcriber.plainText(segs) { r.speakerName(it) })
                     }
                 }
                 editLine = -1
@@ -835,10 +949,46 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false) {
         ) { text ->
             lib.update(rec.id) { r ->
                 val segs = r.segments.mapIndexed { k, sg -> if (k == li) sg.copy(text = text) else sg }
-                r.copy(segments = segs, transcript = Transcriber.plainText(segs) { r.speakerName(it) })
+                r.copy(segments = segs, translations = emptyMap(), transcript = Transcriber.plainText(segs) { r.speakerName(it) })
             }
             editLine = -1
         }
+    }
+    if (pickLanguage) {
+        val langs = remember { TranscriptTranslator.languages() }
+        AlertDialog(
+            onDismissRequest = { pickLanguage = false },
+            title = { Text("Translate to") },
+            text = {
+                LazyColumn(Modifier.height(360.dp)) {
+                    items(langs, key = { it.tag }) { l ->
+                        Text(
+                            l.name,
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable {
+                                pickLanguage = false
+                                translating = "Preparing…"
+                                scope.launch {
+                                    try {
+                                        val out = TranscriptTranslator.translate(rec.segments.map { it.text }, l.tag) { p, msg ->
+                                            translating = if (p > 0f) "$msg ${(p * 100).toInt()}%" else msg
+                                        }
+                                        lib.update(rec.id) { it.copy(translations = it.translations + (l.tag to out)) }
+                                        showLang = l.tag
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        toast(e.message ?: "Translation failed")
+                                    } finally {
+                                        translating = null
+                                    }
+                                }
+                            }.padding(vertical = 10.dp, horizontal = 4.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { pickLanguage = false }) { Text("Cancel") } },
+        )
     }
     if (editMark >= 0 && editMark < rec.bookmarks.size) {
         val mi = editMark
@@ -1058,6 +1208,60 @@ private fun EditDialog(peaks: ByteArray, durationMs: Long, onDismiss: () -> Unit
                 },
             ) { Text(if (removeMode) "Cut" else "Trim") }
         },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun CleanDialog(onDismiss: () -> Unit, onApply: (com.verbatim.recorder.audio.AudioCleaner.Options) -> Unit) {
+    var denoise by remember { mutableStateOf(true) }
+    var level by remember { mutableStateOf(true) }
+    var dereverb by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Clean up audio") },
+        text = {
+            Column {
+                Text("Processed on your phone. You can undo it afterwards.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                SettingSwitch("Reduce noise", "Hiss, hum, fans and traffic", denoise) { denoise = it }
+                SettingSwitch("Level volume", "Quiet and loud voices evened out", level) { level = it }
+                SettingSwitch("Reduce echo", "For big or empty rooms", dereverb) { dereverb = it }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = denoise || level || dereverb, onClick = { onApply(com.verbatim.recorder.audio.AudioCleaner.Options(denoise, dereverb, level)) }) { Text("Clean up") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun ClipDialog(peaks: ByteArray, durationMs: Long, hasTranscript: Boolean, onDismiss: () -> Unit, onMake: (LongRange, Boolean) -> Unit) {
+    val maxFrac = if (durationMs > 0) (60_000f / durationMs).coerceAtMost(1f) else 1f
+    var range by remember { mutableStateOf(0f..maxFrac) }
+    var video by remember { mutableStateOf(hasTranscript) }
+    val start = (range.start * durationMs).toLong()
+    val end = (range.endInclusive * durationMs).toLong()
+    val tooLong = video && end - start > com.verbatim.recorder.export.ClipMaker.MAX_VIDEO_MS
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Share a clip") },
+        text = {
+            Column {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = !video, onClick = { video = false }, label = { Text("Audio") })
+                    FilterChip(selected = video, onClick = { video = true }, label = { Text("Video with captions") })
+                }
+                Spacer(Modifier.height(8.dp))
+                SeekWaveform(peaks, progress = 1f, markers = emptyList(), onSeek = {}, dimOutside = range, modifier = Modifier.fillMaxWidth().height(56.dp))
+                RangeSlider(value = range, onValueChange = { range = it })
+                Text("${formatDuration(start)} – ${formatDuration(end)} · ${formatDuration(end - start)}", style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono))
+                if (video && !hasTranscript) Text("Transcribe first to get captions; otherwise the video shows the waveform.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (tooLong) Text("Videos can be up to 3 minutes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = { TextButton(enabled = end - start > 1000 && !tooLong, onClick = { onMake(start..end, video) }) { Text("Make clip") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

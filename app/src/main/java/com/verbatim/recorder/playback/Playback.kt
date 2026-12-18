@@ -72,6 +72,18 @@ object Playback {
                     }
 
                     override fun onAudioSessionIdChanged(audioSessionId: Int) = applyBoost()
+
+                    // Playback started elsewhere (Android Auto, assistant): keep the app in sync
+                    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                        val id = mediaItem?.mediaId ?: return
+                        if (id == _currentId.value) return
+                        _currentId.value = id
+                        _title.value = mediaItem.mediaMetadata.title?.toString().orEmpty()
+                        loadedFile = mediaItem.localConfiguration?.uri?.path
+                        com.verbatim.recorder.Graph.library.get(id)?.let { r ->
+                            silences = com.verbatim.recorder.audio.Silence.ranges(com.verbatim.recorder.Graph.library.peaks(r.id) ?: ByteArray(0))
+                        }
+                    }
                 })
             }
 

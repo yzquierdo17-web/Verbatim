@@ -56,6 +56,11 @@ data class Recording(
     val titleEdited: Boolean = false,
     /** Hidden from the library until unlocked with fingerprint/PIN. */
     val isPrivate: Boolean = false,
+    /** Translated transcript lines by language tag (aligned with [segments]). */
+    val translations: Map<String, List<String>> = emptyMap(),
+    /** Calendar attendees when recorded in meeting mode: suggested speaker names. */
+    val attendees: List<String> = emptyList(),
+    val folderBackedUp: Boolean = false,
     val trashedAt: Long? = null,
 ) {
     val extension: String get() = fileName.substringAfterLast('.', format.ext)
@@ -88,8 +93,24 @@ class Library(private val context: Context) {
     private val dao = db.recordings()
     private val writer = java.util.concurrent.Executors.newSingleThreadExecutor()
 
-    private val _items = MutableStateFlow(load())
+    private val _items = MutableStateFlow<List<Recording>>(emptyList())
     val items: StateFlow<List<Recording>> = _items
+    private val loadedLatch = java.util.concurrent.CountDownLatch(1)
+
+    init {
+        // Load off the main thread so the app opens instantly; edits made meanwhile are kept
+        kotlin.concurrent.thread(name = "verbatim-library-load") {
+            val loaded = runCatching { load() }.getOrDefault(emptyList())
+            synchronized(this) {
+                val early = _items.value
+                _items.value = loaded.filter { l -> early.none { it.id == l.id } } + early
+            }
+            loadedLatch.countDown()
+        }
+    }
+
+    /** Blocks (off the main thread) until the library has loaded. */
+    fun awaitLoaded() { loadedLatch.await(10, java.util.concurrent.TimeUnit.SECONDS) }
 
     /** Called whenever a recording is added (cloud backup hooks in here). */
     var onAdded: ((Recording) -> Unit)? = null
@@ -135,6 +156,38 @@ class Library(private val context: Context) {
         u.peaks?.let { savePeaks(id, it) }
         update(id) { now -> u.before.copy(notes = now.notes, tags = now.tags, title = now.title, starred = now.starred, folder = now.folder) }
         return true
+    }
+
+    /** Noise reduction / echo reduction / levelling. The original is kept for Undo this session. */
+    fun cleanUp(r: Recording, opts: com.verbatim.recorder.audio.AudioCleaner.Options, onProgress: (Float) -> Unit) {
+        val tmp = File(context.cacheDir, "clean").apply { mkdirs() }
+        val full = File(tmp, "full.pcm")
+        val cleaned = File(tmp, "clean.pcm")
+        val fmt = if (r.format.encodable) r.format else AudioFormatType.M4A
+        val out = File(dir, "${r.id}_${System.currentTimeMillis()}.${fmt.ext}")
+        try {
+            val info = Codec.decode(file(r), full) { onProgress(it * 0.15f) }
+            com.verbatim.recorder.audio.AudioCleaner.processPcm(full, cleaned, info.rate, info.channels, opts) { onProgress(0.15f + it * 0.7f) }
+            full.delete()
+            val useFmt = if (fmt == AudioFormatType.OPUS && info.rate !in com.verbatim.recorder.audio.RecordingConfig.OPUS_RATES) AudioFormatType.M4A else fmt
+            val target = if (useFmt != fmt) File(dir, out.nameWithoutExtension + "." + useFmt.ext) else out
+            Codec.encode(cleaned, target, info.rate, info.channels, useFmt, if (r.bitrateKbps > 0) r.bitrateKbps else 128) { onProgress(0.85f + it * 0.15f) }
+            if (!Codec.isPlayable(target)) throw IllegalStateException("Cleaned file failed validation")
+            val peaksNew = PcmMath.computePeaks(cleaned, info.rate, info.channels)
+            val old = file(r)
+            val backup = File(undoDir, "${r.id}.${old.extension}")
+            val oldPeaks = peaks(r.id)
+            editUndo.remove(r.id)?.backup?.delete()
+            val backedUp = old.renameTo(backup) || runCatching { old.copyTo(backup, true); old.delete(); true }.getOrDefault(false)
+            if (backedUp) editUndo[r.id] = EditUndo(r, backup, oldPeaks)
+            savePeaks(r.id, peaksNew)
+            update(r.id) { it.copy(fileName = target.name, format = useFmt, sizeBytes = target.length(), driveFileId = null) }
+            if (!backedUp) old.delete()
+        } catch (e: Exception) {
+            out.delete(); throw e
+        } finally {
+            full.delete(); cleaned.delete()
+        }
     }
 
     /** Re-encodes a recording into another format (e.g. shrink WAV to M4A). */
@@ -266,6 +319,7 @@ class Library(private val context: Context) {
                     s.copy(startMs = st, endMs = remap(s.endMs) ?: (st + (s.endMs - s.startMs)))
                 },
                 driveFileId = null,
+                translations = emptyMap(),
             )
         }
         if (!backedUp) old.delete()
@@ -333,8 +387,27 @@ class Library(private val context: Context) {
         return rec
     }
 
+    /**
+     * Android 8-9 have no scoped MediaStore paths: write into the public folder directly
+     * (with storage permission) or, without it, the app's own external folder.
+     */
+    private fun legacySave(src: File, name: String, type: String): Uri {
+        val granted = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        @Suppress("DEPRECATION")
+        val base = if (granted) Environment.getExternalStoragePublicDirectory(type) else (context.getExternalFilesDir(type) ?: context.filesDir)
+        val dir = File(base, "Verbatim").apply { mkdirs() }
+        var out = File(dir, name)
+        var n = 2
+        while (out.exists()) out = File(dir, name.substringBeforeLast('.') + " ($n)." + name.substringAfterLast('.')).also { n++ }
+        src.copyTo(out)
+        android.media.MediaScannerConnection.scanFile(context, arrayOf(out.absolutePath), null, null)
+        return Uri.fromFile(out)
+    }
+
     /** Copies a recording to the shared Recordings/Verbatim folder (survives uninstall). */
     fun exportToSharedStorage(r: Recording): Uri? {
+        if (Build.VERSION.SDK_INT < 29) return legacySave(file(r), safeName(r.title) + "." + r.extension, Environment.DIRECTORY_MUSIC)
         val resolver = context.contentResolver
         val relPath = if (Build.VERSION.SDK_INT >= 31) Environment.DIRECTORY_RECORDINGS + "/Verbatim"
         else Environment.DIRECTORY_MUSIC + "/Verbatim"
@@ -360,6 +433,7 @@ class Library(private val context: Context) {
 
     /** Saves any generated file (PDF, DOCX, TXT…) to Downloads/Verbatim. */
     fun saveToDownloads(file: File, mime: String): Uri? {
+        if (Build.VERSION.SDK_INT < 29) return legacySave(file, file.name, Environment.DIRECTORY_DOWNLOADS)
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)

@@ -27,6 +27,9 @@ data class PartialMeta(
     /** Label for each entry in [bookmarks] ("" = unnamed). */
     val bookmarkLabels: List<String> = emptyList(),
     val segments: List<TranscriptSegment> = emptyList(),
+    val attendees: List<String> = emptyList(),
+    /** Title came from the calendar or the user: smart titles leave it alone. */
+    val fixedTitle: Boolean = false,
 )
 
 object Finalizer {
@@ -51,7 +54,8 @@ object Finalizer {
         if (!pcm.exists() || pcm.length() < rate * ch * 2L / 5) { // under 0.2 s: nothing worth keeping
             pcm.delete(); metaFile(meta.id).delete(); return null
         }
-        var format = cfg.format
+        // Opus encoding needs Android 10+; older phones get M4A instead
+        var format = if (cfg.format == AudioFormatType.OPUS && android.os.Build.VERSION.SDK_INT < 29) AudioFormatType.M4A else cfg.format
         var out = File(lib.dir, "${meta.id}.${format.ext}")
         try {
             Codec.encode(pcm, out, rate, ch, format, cfg.bitrateKbps, onProgress)
@@ -79,6 +83,8 @@ object Finalizer {
             preset = meta.preset,
             bookmarks = meta.bookmarks.mapIndexed { i, ms -> Bookmark(ms, meta.bookmarkLabels.getOrNull(i).orEmpty()) },
             segments = meta.segments,
+            attendees = meta.attendees,
+            titleEdited = meta.fixedTitle,
             transcript = if (meta.segments.isEmpty()) null else Transcriber.plainText(meta.segments) { "Speaker ${it + 1}" },
         )
         lib.add(rec)

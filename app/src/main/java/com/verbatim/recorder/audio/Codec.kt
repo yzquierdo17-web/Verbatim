@@ -287,6 +287,35 @@ object Codec {
         }
     }
 
+    /** Decodes [input] and writes only [ranges] (ms) as raw PCM to [outPcm]. */
+    fun extractPcm(input: File, ranges: List<LongRange>, outPcm: File, tmpDir: File): PcmInfo {
+        val full = File(tmpDir, "extract_full.pcm")
+        try {
+            val info = decode(input, full)
+            val frame = 2L * info.channels
+            RandomAccessFile(full, "r").use { raf ->
+                FileOutputStream(outPcm).use { out ->
+                    val buf = ByteArray(256 * 1024)
+                    for (r in ranges) {
+                        val start = (PcmMath.msToByte(r.first, info.rate, info.channels) / frame * frame).coerceIn(0, full.length())
+                        val end = (PcmMath.msToByte(r.last, info.rate, info.channels) / frame * frame).coerceIn(start, full.length())
+                        raf.seek(start)
+                        var left = end - start
+                        while (left > 0) {
+                            val n = raf.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            left -= n
+                        }
+                    }
+                }
+            }
+            return info
+        } finally {
+            full.delete()
+        }
+    }
+
     /**
      * Rebuilds the file from only the given time ranges (ms), in order. Trim = one range;
      * "cut out the middle" = the two ranges either side. Formats Android can't encode

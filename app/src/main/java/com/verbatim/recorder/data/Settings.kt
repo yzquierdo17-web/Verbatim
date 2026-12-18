@@ -90,6 +90,21 @@ class Settings(context: Context) {
     val compact: StateFlow<Boolean> = _compact
     fun setCompact(v: Boolean) = setBool(_compact, "compact", v)
 
+    // Transcription language ("" = phone default), high contrast, meeting mode, folder backup
+    private val _txLanguage = strFlow("tx_language", "")
+    val txLanguage: StateFlow<String> = _txLanguage
+    fun setTxLanguage(v: String) = setStr(_txLanguage, "tx_language", v)
+    private val _highContrast = boolFlow("high_contrast", false)
+    val highContrast: StateFlow<Boolean> = _highContrast
+    fun setHighContrast(v: Boolean) = setBool(_highContrast, "high_contrast", v)
+    private val _calendarTitles = boolFlow("calendar_titles", false)
+    val calendarTitles: StateFlow<Boolean> = _calendarTitles
+    fun setCalendarTitles(v: Boolean) = setBool(_calendarTitles, "calendar_titles", v)
+    private val _backupFolder = strFlow("backup_folder", "")
+    /** SAF tree URI of a folder that gets a copy of every new recording ("" = off). */
+    val backupFolder: StateFlow<String> = _backupFolder
+    fun setBackupFolder(v: String) = setStr(_backupFolder, "backup_folder", v)
+
     // Storage
     private val _autoDeleteDays = intFlow("auto_delete_days", 0)
     val autoDeleteDays: StateFlow<Int> = _autoDeleteDays

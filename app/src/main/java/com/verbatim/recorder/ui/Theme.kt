@@ -136,11 +136,23 @@ fun VerbatimTheme(content: @Composable () -> Unit) {
     val dynamic by Graph.settings.dynamicColor.collectAsStateWithLifecycle()
     val accentIdx by Graph.settings.accent.collectAsStateWithLifecycle()
     val (_, accentDark, accentLight) = ACCENTS[accentIdx.coerceIn(0, ACCENTS.size - 1)]
-    val target: ColorScheme = when {
+    val highContrast by Graph.settings.highContrast.collectAsStateWithLifecycle()
+    val base: ColorScheme = when {
         dynamic && Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
         dark -> darkScheme(accentDark)
         else -> lightScheme(accentLight)
     }
+    // High contrast: pure black/white backgrounds, brighter secondary text, stronger outlines
+    val target = if (!highContrast) base else if (dark) base.copy(
+        background = Color.Black, surface = Color.Black, surfaceContainerLow = Color(0xFF0E0E0E),
+        surfaceContainer = Color(0xFF141414), surfaceContainerHigh = Color(0xFF1E1E1E),
+        onBackground = Color.White, onSurface = Color.White, onSurfaceVariant = Color(0xFFD5D8DE),
+        outline = Color(0xFF9AA0AA), outlineVariant = Color(0xFF6B7280),
+    ) else base.copy(
+        background = Color.White, surface = Color.White, surfaceContainerLow = Color(0xFFF4F4F4),
+        onBackground = Color.Black, onSurface = Color.Black, onSurfaceVariant = Color(0xFF2A2E35),
+        outline = Color(0xFF4B5160), outlineVariant = Color(0xFF6B7280),
+    )
     // Smoothly animate the main colours when the theme changes
     val primary by animateColorAsState(target.primary, tween(400), label = "primary")
     val background by animateColorAsState(target.background, tween(400), label = "bg")
