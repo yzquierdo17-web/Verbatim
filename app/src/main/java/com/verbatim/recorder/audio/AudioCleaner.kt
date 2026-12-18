@@ -158,11 +158,9 @@ object AudioCleaner {
     fun spectral(x: FloatArray, opts: Options): FloatArray {
         if (!opts.denoise && !opts.dereverb) return x
         val st = SpectralStream(if (opts.denoise) noiseProfile(x) else FloatArray(N / 2 + 1), opts)
-        val padded = x + FloatArray(N)
-        val y = st.process(padded)
-        // First N - HOP samples are the processor's start-up delay
-        val delay = N - HOP
-        return FloatArray(x.size) { i -> if (i + delay < y.size) y[i + delay] else 0f }
+        // Output is sample-aligned with the input; extra zeros just flush the last frames
+        val y = st.process(x + FloatArray(N))
+        return FloatArray(x.size) { i -> if (i < y.size) y[i] else 0f }
     }
 
     /** Streaming volume levelling towards about -20 dBFS (max +18 dB) plus a -1 dBFS soft limiter. */
@@ -171,8 +169,8 @@ object AudioCleaner {
         private val block = FloatArray(win)
         private var fill = 0
         private var gain = 1f
-        private val attack = exp(-1.0 / 0.5).toFloat()
-        private val release = exp(-1.0 / 6.0).toFloat()
+        private val attack = exp(-1.0 / 0.5).toFloat()  // ~50 ms to turn down
+        private val release = exp(-1.0 / 3.0).toFloat() // ~300 ms to turn up
         private val ceiling = 10f.pow(-1f / 20f)
 
         private var res = FloatArray(0)
@@ -196,9 +194,12 @@ object AudioCleaner {
             var e = 0.0
             for (k in 0 until len) e += block[k] * block[k]
             val r = sqrt(e / len).toFloat()
-            val want = if (r < noiseRms * 2.5f || r < 1e-4f) gain.coerceAtMost(1.5f) else (0.1f / r).coerceIn(0.25f, 8f)
-            val coef = if (want < gain) attack else release
-            val next = coef * gain + (1 - coef) * want
+            // In pauses, hold the gain (don't drop it between words, don't pump up the noise)
+            val next = if (r < noiseRms * 2.5f || r < 1e-4f) gain else {
+                val want = (0.1f / r).coerceIn(0.25f, 8f)
+                val coef = if (want < gain) attack else release
+                coef * gain + (1 - coef) * want
+            }
             for (k in 0 until len) {
                 val g = gain + (next - gain) * k / len // ramp: no clicks between blocks
                 var v = block[k] * g
@@ -268,8 +269,8 @@ object AudioCleaner {
         // Pass 2
         val spec = Array(channels) { SpectralStream(noise[it], opts) }
         val lev = Array(channels) { LevelStream(rate, floors[it]) }
-        val delay = if (opts.denoise || opts.dereverb) N - HOP else 0
-        val skipped = IntArray(channels)
+        val spectralOn = opts.denoise || opts.dereverb
+        var written = 0L
         val pending = Array(channels) { ArrayList<Float>() }
         BufferedInputStream(FileInputStream(input), 256 * 1024).use { ins ->
             BufferedOutputStream(FileOutputStream(output), 256 * 1024).use { out ->
@@ -285,18 +286,13 @@ object AudioCleaner {
                             val o = (k * channels + c) * 2
                             ((buf[o].toInt() and 0xff) or (buf[o + 1].toInt() shl 8)).toShort() / 32768f
                         }
-                        if (last && delay > 0) x += FloatArray(delay) // flush the spectral tail
-                        var y = if (delay > 0) spec[c].process(x) else x
-                        // Drop the start-up delay so output stays aligned with the original
-                        if (skipped[c] < delay) {
-                            val drop = min(delay - skipped[c], y.size)
-                            skipped[c] += drop
-                            y = y.copyOfRange(drop, y.size)
-                        }
+                        if (last && spectralOn) x += FloatArray(N) // flush the spectral tail
+                        var y = if (spectralOn) spec[c].process(x) else x
                         if (opts.level) y = lev[c].process(y, y.size, flush = last)
                         for (v in y) pending[c] += v
                     }
-                    val ready = pending.minOf { it.size }
+                    // Never write past the original length (the flush adds a little padding)
+                    val ready = minOf(pending.minOf { it.size }.toLong(), totalFrames - written).toInt().coerceAtLeast(0)
                     val bytes = ByteArray(ready * frameBytes)
                     for (k in 0 until ready) for (c in 0 until channels) {
                         val v = (pending[c][k] * 32767f).toInt().coerceIn(-32768, 32767)
@@ -305,6 +301,7 @@ object AudioCleaner {
                         bytes[o + 1] = ((v shr 8) and 0xff).toByte()
                     }
                     out.write(bytes)
+                    written += ready
                     for (c in 0 until channels) pending[c].subList(0, ready).clear()
                     done += n
                     onProgress((done.toFloat() / totalFrames.coerceAtLeast(1)).coerceAtMost(1f))
