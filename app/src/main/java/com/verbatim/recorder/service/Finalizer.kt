@@ -1,5 +1,7 @@
 package com.verbatim.recorder.service
 
+import com.verbatim.recorder.S
+import com.verbatim.recorder.R
 import android.content.Context
 import com.verbatim.recorder.Graph
 import com.verbatim.recorder.audio.AudioFormatType
@@ -59,7 +61,7 @@ object Finalizer {
         var out = File(lib.dir, "${meta.id}.${format.ext}")
         try {
             Codec.encode(pcm, out, rate, ch, format, cfg.bitrateKbps, onProgress)
-            if (!Codec.isPlayable(out)) throw IllegalStateException("Encoded file failed validation")
+            if (!Codec.isPlayable(out)) throw IllegalStateException(S(R.string.encoded_file_failed_validation))
         } catch (e: Exception) {
             // Encoder unavailable on this phone: keep the audio as lossless WAV instead of losing it
             out.delete()

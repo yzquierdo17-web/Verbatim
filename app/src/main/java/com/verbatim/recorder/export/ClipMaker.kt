@@ -1,5 +1,7 @@
 package com.verbatim.recorder.export
 
+import com.verbatim.recorder.S
+import com.verbatim.recorder.R
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
@@ -115,7 +117,7 @@ object ClipMaker {
             runCatching { codec.stop() }
             codec.release()
         }
-        return (outFormat ?: throw IllegalStateException("Audio encoder produced no output")) to samples
+        return (outFormat ?: throw IllegalStateException(S(R.string.audio_encoder_produced_no_output))) to samples
     }
 
     private fun encodeVideo(
@@ -246,7 +248,7 @@ object ClipMaker {
             captionLayout?.let { l -> c.save(); c.translate(60f, 880f); l.draw(c); c.restore() }
 
             c.drawText(formatDuration(clipStartMs + t), 60f, H - 90f, small)
-            val end = "Recorded with Verbatim"
+            val end = S(R.string.recorded_with_verbatim)
             c.drawText(end, W - 60f - small.measureText(end), H - 90f, small)
         }
     }

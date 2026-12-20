@@ -1,5 +1,7 @@
 package com.verbatim.recorder.ui
 
+import com.verbatim.recorder.S
+import com.verbatim.recorder.R
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -184,7 +186,7 @@ fun VerbatimRoot(request: LaunchRequest?, onRequestConsumed: () -> Unit) {
             val r = pendingStart
             RecorderHub.start(ctx, maxDurationMin = r?.durationMin ?: 0, title = r?.title)
         } else {
-            Toast.makeText(ctx, "Verbatim needs microphone access to record", Toast.LENGTH_LONG).show()
+            Toast.makeText(ctx, S(R.string.verbatim_needs_microphone_access_to_record), Toast.LENGTH_LONG).show()
         }
         pendingStart = null
     }
@@ -241,7 +243,7 @@ fun VerbatimRoot(request: LaunchRequest?, onRequestConsumed: () -> Unit) {
     }
     LaunchedEffect(Unit) {
         if (CrashLog.consumeCrashFlag(ctx)) {
-            val res = snackbar.showSnackbar("Verbatim closed unexpectedly last time", actionLabel = "Send report", duration = SnackbarDuration.Long)
+            val res = snackbar.showSnackbar(S(R.string.verbatim_closed_unexpectedly_last_time), actionLabel = S(R.string.send_report), duration = SnackbarDuration.Long)
             if (res == SnackbarResult.ActionPerformed) {
                 val f = withContext(Dispatchers.IO) { CrashLog.buildReport(ctx) }
                 ctx.startActivity(CrashLog.shareIntent(ctx, f))
@@ -262,9 +264,9 @@ fun VerbatimRoot(request: LaunchRequest?, onRequestConsumed: () -> Unit) {
         var lastOpen by remember { mutableStateOf<String?>(null) }
         if (openId != null) lastOpen = openId
         val tabs = listOf(
-            Triple("Record", Icons.Filled.Mic, 0),
-            Triple("Library", Icons.Filled.LibraryMusic, 1),
-            Triple("Settings", Icons.Filled.Tune, 2),
+            Triple(S(R.string.nav_record), Icons.Filled.Mic, 0),
+            Triple(S(R.string.nav_library), Icons.Filled.LibraryMusic, 1),
+            Triple(S(R.string.nav_settings), Icons.Filled.Tune, 2),
         )
 
         Scaffold(
@@ -314,7 +316,7 @@ fun VerbatimRoot(request: LaunchRequest?, onRequestConsumed: () -> Unit) {
                                 val id = openId
                                 if (id != null) PlayerScreen(id = id, onClose = { openId = null }, embedded = true, twoPane = threePane)
                                 else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Text("Select a recording", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(S(R.string.select_a_recording), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -363,9 +365,9 @@ private fun MiniPlayer(onOpen: () -> Unit) {
                 Spacer(Modifier.width(12.dp))
                 Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 IconButton(onClick = { Playback.toggle() }) {
-                    Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play")
+                    Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) S(R.string.pause) else S(R.string.play_2))
                 }
-                IconButton(onClick = { Playback.stop() }) { Icon(Icons.Filled.Close, "Close player") }
+                IconButton(onClick = { Playback.stop() }) { Icon(Icons.Filled.Close, S(R.string.close_player)) }
             }
         }
     }
@@ -379,10 +381,10 @@ private fun LockScreen(recording: Boolean) {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
             Icon(Icons.Filled.Lock, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
             Spacer(Modifier.size(16.dp))
-            Text("Verbatim is locked", style = MaterialTheme.typography.titleLarge)
-            if (recording) Text("Recording continues in the background", color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
+            Text(S(R.string.verbatim_is_locked), style = MaterialTheme.typography.titleLarge)
+            if (recording) Text(S(R.string.recording_continues_in_the_background), color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.size(20.dp))
-            Button(onClick = { activity?.let { AppLock.unlockApp(it) } }) { Text("Unlock") }
+            Button(onClick = { activity?.let { AppLock.unlockApp(it) } }) { Text(S(R.string.unlock)) }
         }
     }
 }

@@ -2,6 +2,8 @@
 
 package com.verbatim.recorder.ui
 
+import com.verbatim.recorder.S
+import com.verbatim.recorder.R
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -169,7 +171,7 @@ private sealed interface PItem {
     data object Notes : PItem
 }
 
-private val MARK_LABELS = listOf("Important", "Question", "Follow up", "Idea", "Decision")
+private val MARK_LABELS get() = listOf(S(R.string.mark_important), S(R.string.mark_question), S(R.string.mark_follow_up), S(R.string.mark_idea), S(R.string.mark_decision))
 
 @Composable
 fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, twoPane: Boolean = false) {
@@ -328,7 +330,7 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 navigationIcon = {
-                    if (!embedded) IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                    if (!embedded) IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, S(R.string.back)) }
                 },
                 title = {
                     // Title appears in the bar once the header scrolls away
@@ -339,60 +341,60 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                 },
                 actions = {
                     if (isCurrent || playing) {
-                        IconButton(onClick = { toggle() }) { Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play") }
+                        IconButton(onClick = { toggle() }) { Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) S(R.string.pause) else S(R.string.play_2)) }
                     }
                     IconButton(onClick = { lib.update(rec.id) { it.copy(starred = !it.starred) }; Haptics.perform(view, Haptics.Kind.TICK) }) {
                         Icon(
-                            if (rec.starred) Icons.Filled.Star else Icons.Filled.StarBorder, "Star",
+                            if (rec.starred) Icons.Filled.Star else Icons.Filled.StarBorder, S(R.string.star),
                             tint = if (rec.starred) VColors.Warn else MaterialTheme.colorScheme.onSurface,
                         )
                     }
                     IconButton(onClick = {
                         scope.launch {
                             val i = withContext(Dispatchers.IO) { runCatching { lib.shareIntent(rec) }.getOrNull() }
-                            if (i != null) ctx.startActivity(i) else toast("Couldn't share this file")
+                            if (i != null) ctx.startActivity(i) else toast(S(R.string.couldn_t_share_this_file))
                         }
-                    }) { Icon(Icons.Filled.Share, "Share") }
+                    }) { Icon(Icons.Filled.Share, S(R.string.share)) }
                     Box {
-                        IconButton(onClick = { menuOpen = true }) { Icon(Icons.Filled.MoreVert, "More") }
+                        IconButton(onClick = { menuOpen = true }) { Icon(Icons.Filled.MoreVert, S(R.string.more)) }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Filled.Edit, null) }, onClick = { menuOpen = false; dialog = "rename" })
-                            DropdownMenuItem(text = { Text("Move to folder") }, leadingIcon = { Icon(Icons.Filled.Folder, null) }, onClick = { menuOpen = false; dialog = "folder" })
-                            DropdownMenuItem(text = { Text("Trim or cut") }, leadingIcon = { Icon(Icons.Filled.ContentCut, null) }, onClick = { menuOpen = false; Playback.pause(); dialog = "edit" })
-                            DropdownMenuItem(text = { Text("Share a clip") }, leadingIcon = { Icon(Icons.Filled.Movie, null) }, onClick = { menuOpen = false; Playback.pause(); dialog = "clip" })
-                            DropdownMenuItem(text = { Text("Clean up audio") }, leadingIcon = { Icon(Icons.Filled.AutoFixHigh, null) }, onClick = { menuOpen = false; Playback.pause(); dialog = "clean" })
-                            DropdownMenuItem(text = { Text("Export notes & transcript") }, leadingIcon = { Icon(Icons.Filled.Description, null) }, onClick = { menuOpen = false; dialog = "export" })
+                            DropdownMenuItem(text = { Text(S(R.string.rename)) }, leadingIcon = { Icon(Icons.Filled.Edit, null) }, onClick = { menuOpen = false; dialog = "rename" })
+                            DropdownMenuItem(text = { Text(S(R.string.move_to_folder_2)) }, leadingIcon = { Icon(Icons.Filled.Folder, null) }, onClick = { menuOpen = false; dialog = "folder" })
+                            DropdownMenuItem(text = { Text(S(R.string.trim_or_cut)) }, leadingIcon = { Icon(Icons.Filled.ContentCut, null) }, onClick = { menuOpen = false; Playback.pause(); dialog = "edit" })
+                            DropdownMenuItem(text = { Text(S(R.string.share_a_clip)) }, leadingIcon = { Icon(Icons.Filled.Movie, null) }, onClick = { menuOpen = false; Playback.pause(); dialog = "clip" })
+                            DropdownMenuItem(text = { Text(S(R.string.clean_up_audio)) }, leadingIcon = { Icon(Icons.Filled.AutoFixHigh, null) }, onClick = { menuOpen = false; Playback.pause(); dialog = "clean" })
+                            DropdownMenuItem(text = { Text(S(R.string.export_notes_transcript)) }, leadingIcon = { Icon(Icons.Filled.Description, null) }, onClick = { menuOpen = false; dialog = "export" })
                             DropdownMenuItem(
-                                text = { Text(if (rec.isPrivate) "Remove from Private" else "Move to Private") },
+                                text = { Text(if (rec.isPrivate) S(R.string.remove_from_private) else S(R.string.move_to_private)) },
                                 leadingIcon = { Icon(Icons.Filled.Lock, null) },
                                 onClick = {
                                     menuOpen = false
                                     val p = !rec.isPrivate
                                     lib.update(rec.id) { it.copy(isPrivate = p) }
-                                    UndoBus.show(if (p) "Moved to Private" else "Removed from Private") { lib.update(rec.id) { it.copy(isPrivate = !p) } }
+                                    UndoBus.show(if (p) S(R.string.moved_to_private_2) else S(R.string.removed_from_private_2)) { lib.update(rec.id) { it.copy(isPrivate = !p) } }
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text("Save copy to phone") },
+                                text = { Text(S(R.string.save_copy_to_phone)) },
                                 leadingIcon = { Icon(Icons.Filled.SaveAlt, null) },
                                 onClick = {
                                     menuOpen = false
                                     scope.launch {
                                         val ok = withContext(Dispatchers.IO) { runCatching { lib.exportToSharedStorage(rec) }.getOrNull() != null }
-                                        toast(if (ok) "Saved to Recordings › Verbatim" else "Couldn't save a copy")
+                                        toast(if (ok) S(R.string.saved_to_recordings_verbatim) else S(R.string.couldn_t_save_a_copy))
                                     }
                                 },
                             )
                             HorizontalDivider()
                             DropdownMenuItem(
-                                text = { Text("Move to trash", color = MaterialTheme.colorScheme.error) },
+                                text = { Text(S(R.string.move_to_trash), color = MaterialTheme.colorScheme.error) },
                                 leadingIcon = { Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.error) },
                                 onClick = {
                                     menuOpen = false
                                     Playback.unloadIf(rec.id)
                                     lib.trash(rec.id)
                                     val rid = rec.id
-                                    UndoBus.show("Moved to trash") { lib.restore(rid) }
+                                    UndoBus.show(S(R.string.moved_to_trash_2)) { lib.restore(rid) }
                                     onClose()
                                 },
                             )
@@ -413,9 +415,9 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                             }
                             Text(
                                 rec.title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.clickable(onClickLabel = "Rename") { dialog = "rename" },
+                                modifier = Modifier.clickable(onClickLabel = S(R.string.rename)) { dialog = "rename" },
                             )
-                            if (rec.isPrivate) { Spacer(Modifier.width(8.dp)); Icon(Icons.Filled.Lock, "Private", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            if (rec.isPrivate) { Spacer(Modifier.width(8.dp)); Icon(Icons.Filled.Lock, S(R.string.private), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(
@@ -459,11 +461,11 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                             Text(formatDuration(pos), style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono))
                             Spacer(Modifier.weight(1f))
                             if (zoom > 1.05f) {
-                                Text("${"%.0f".format(zoom)}× zoom", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier.clickable(onClickLabel = "Reset zoom") { zoom = 1f }.padding(horizontal = 8.dp))
+                                Text(S(R.string.zoom_level, "%.0f".format(zoom)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary,
+                                    modifier = Modifier.clickable(onClickLabel = S(R.string.reset_zoom)) { zoom = 1f }.padding(horizontal = 8.dp))
                             }
-                            IconButton(onClick = { zoom = (zoom / 2).coerceAtLeast(1f) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.ZoomOut, "Zoom out", Modifier.size(18.dp)) }
-                            IconButton(onClick = { zoom = (zoom * 2).coerceAtMost(32f) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.ZoomIn, "Zoom in", Modifier.size(18.dp)) }
+                            IconButton(onClick = { zoom = (zoom / 2).coerceAtLeast(1f) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.ZoomOut, S(R.string.zoom_out), Modifier.size(18.dp)) }
+                            IconButton(onClick = { zoom = (zoom * 2).coerceAtMost(32f) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.ZoomIn, S(R.string.zoom_in), Modifier.size(18.dp)) }
                             Spacer(Modifier.width(6.dp))
                             Text("-" + formatDuration((duration - pos).coerceAtLeast(0)), style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -474,9 +476,9 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                             AssistChip(
                                 onClick = { Playback.setSpeed(SPEEDS[(SPEEDS.indexOf(speed).coerceAtLeast(0) + 1) % SPEEDS.size]) },
                                 label = { Text("${speed}×".replace(".0×", "×"), style = MaterialTheme.typography.labelLarge.copy(fontFamily = Mono)) },
-                                modifier = Modifier.semantics { contentDescription = "Playback speed ${speed}x" },
+                                modifier = Modifier.semantics { contentDescription = S(R.string.playback_speed_x, speed) },
                             )
-                            IconButton(onClick = { seek(pos - 10_000) }, modifier = Modifier.size(52.dp)) { Icon(Icons.Filled.Replay10, "Back 10 seconds", Modifier.size(30.dp)) }
+                            IconButton(onClick = { seek(pos - 10_000) }, modifier = Modifier.size(52.dp)) { Icon(Icons.Filled.Replay10, S(R.string.back_10_seconds), Modifier.size(30.dp)) }
                             val playScale by animateFloatAsState(if (playing) 1f else 0.94f, spring(dampingRatio = 0.5f), label = "play")
                             FilledIconButton(
                                 onClick = { toggle() },
@@ -485,41 +487,41 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primary),
                             ) {
                                 Crossfade(playing, label = "playIcon") { p ->
-                                    Icon(if (p) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (p) "Pause" else "Play", Modifier.size(38.dp))
+                                    Icon(if (p) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (p) S(R.string.pause) else S(R.string.play_2), Modifier.size(38.dp))
                                 }
                             }
-                            IconButton(onClick = { seek(pos + 30_000) }, modifier = Modifier.size(52.dp)) { Icon(Icons.Filled.Forward30, "Forward 30 seconds", Modifier.size(30.dp)) }
+                            IconButton(onClick = { seek(pos + 30_000) }, modifier = Modifier.size(52.dp)) { Icon(Icons.Filled.Forward30, S(R.string.forward_30_seconds), Modifier.size(30.dp)) }
                             AssistChip(
                                 onClick = {
                                     Haptics.perform(view, Haptics.Kind.MARK)
                                     lib.update(rec.id) { it.copy(bookmarks = (it.bookmarks + Bookmark(pos)).sortedBy { b -> b.ms }) }
                                 },
-                                label = { Text("Mark") },
+                                label = { Text(S(R.string.mark)) },
                                 leadingIcon = { Icon(Icons.Filled.Flag, null, Modifier.size(16.dp)) },
                             )
                         }
                         Spacer(Modifier.height(8.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             val chipColors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer)
-                            FilterChip(selected = boost, onClick = { ensureLoaded(); Playback.setVoiceBoost(!boost) }, label = { Text("Voice boost") }, colors = chipColors)
-                            FilterChip(selected = skip, onClick = { Playback.setSkipSilence(!skip) }, label = { Text("Skip silence") }, colors = chipColors)
+                            FilterChip(selected = boost, onClick = { ensureLoaded(); Playback.setVoiceBoost(!boost) }, label = { Text(S(R.string.voice_boost)) }, colors = chipColors)
+                            FilterChip(selected = skip, onClick = { Playback.setSkipSilence(!skip) }, label = { Text(S(R.string.skip_silence)) }, colors = chipColors)
                             FilterChip(
                                 selected = isCurrent && loopA != null,
                                 onClick = { ensureLoaded(); if (loopA != null) Playback.clearLoop() else Playback.setLoopA(pos) },
-                                label = { Text(if (isCurrent && loopA != null) "A ${formatDuration(loopA!!)}" else "Loop A") },
+                                label = { Text(if (isCurrent && loopA != null) S(R.string.a, formatDuration(loopA!!)) else S(R.string.loop_a)) },
                                 colors = chipColors,
                             )
                             FilterChip(
                                 selected = isCurrent && loopB != null,
                                 enabled = isCurrent && loopA != null,
                                 onClick = { if (loopB != null) Playback.clearLoop() else Playback.setLoopB(pos) },
-                                label = { Text(if (isCurrent && loopB != null) "B ${formatDuration(loopB!!)}" else "Loop B") },
+                                label = { Text(if (isCurrent && loopB != null) S(R.string.b, formatDuration(loopB!!)) else S(R.string.loop_b)) },
                                 colors = chipColors,
                             )
                         }
                     }
 
-                    PItem.BookmarksTitle -> SectionLabel("Bookmarks")
+                    PItem.BookmarksTitle -> SectionLabel(S(R.string.bookmarks))
 
                     is PItem.Mark -> {
                         val b = item.b
@@ -527,7 +529,7 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(12.dp))
-                                .combinedClickable(onClick = { ensureLoaded(); seek(b.ms) }, onLongClick = { editMark = item.index }, onLongClickLabel = "Rename bookmark"),
+                                .combinedClickable(onClick = { ensureLoaded(); seek(b.ms) }, onLongClick = { editMark = item.index }, onLongClickLabel = S(R.string.rename_bookmark)),
                         ) {
                             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Filled.Flag, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
@@ -535,24 +537,24 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                                 Text(formatDuration(b.ms), style = MaterialTheme.typography.bodyMedium.copy(fontFamily = Mono))
                                 Spacer(Modifier.width(10.dp))
                                 Text(
-                                    b.label.ifBlank { "Bookmark ${item.index + 1}" },
+                                    b.label.ifBlank { S(R.string.bookmark_2, item.index + 1) },
                                     color = if (b.label.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(1f),
                                 )
-                                IconButton(onClick = { editMark = item.index }) { Icon(Icons.Filled.Edit, "Rename bookmark", Modifier.size(16.dp)) }
+                                IconButton(onClick = { editMark = item.index }) { Icon(Icons.Filled.Edit, S(R.string.rename_bookmark), Modifier.size(16.dp)) }
                                 IconButton(onClick = {
                                     lib.update(rec.id) { it.copy(bookmarks = it.bookmarks - b) }
-                                    UndoBus.show("Bookmark removed") { lib.update(rec.id) { it.copy(bookmarks = (it.bookmarks + b).sortedBy { x -> x.ms }) } }
-                                }) { Icon(Icons.Filled.Close, "Remove bookmark", Modifier.size(18.dp)) }
+                                    UndoBus.show(S(R.string.bookmark_removed)) { lib.update(rec.id) { it.copy(bookmarks = (it.bookmarks + b).sortedBy { x -> x.ms }) } }
+                                }) { Icon(Icons.Filled.Close, S(R.string.remove_bookmark), Modifier.size(18.dp)) }
                             }
                         }
                     }
 
                     PItem.Summary -> Column {
-                        SectionLabel("Summary")
+                        SectionLabel(S(R.string.summary))
                         Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp).animateContentSize()) {
-                                if (rec.summary.isEmpty()) Text("No summary yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (rec.summary.isEmpty()) Text(S(R.string.no_summary_yet), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 rec.summary.forEach { line ->
                                     Row(Modifier.padding(vertical = 3.dp)) {
                                         Text("•", color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(16.dp))
@@ -560,7 +562,7 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                                     }
                                 }
                                 if (rec.actionItems.isNotEmpty()) {
-                                    Text("Action items", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                                    Text(S(R.string.action_items), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                                     rec.actionItems.forEach { a ->
                                         Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
                                             Icon(Icons.Filled.CheckBoxOutlineBlank, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp).padding(top = 2.dp))
@@ -587,18 +589,18 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                                         scope.launch {
                                             try {
                                                 val engine = Processing.summarize(ctx, rec.id) { s -> summarizing = s }
-                                                toast("Summary by $engine")
+                                                toast(S(R.string.summary_by, engine))
                                             } catch (e: CancellationException) {
                                                 throw e
                                             } catch (e: Exception) {
-                                                toast(e.message ?: "Couldn't summarise")
+                                                toast(e.message ?: S(R.string.couldn_t_summarise))
                                             } finally {
                                                 summarizing = null
                                             }
                                         }
                                     }, modifier = Modifier.padding(top = 4.dp)) {
                                         Icon(Icons.Filled.AutoAwesome, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
-                                        Text(if (rec.summary.isEmpty()) "Summarise" else "Summarise again")
+                                        Text(if (rec.summary.isEmpty()) S(R.string.summarise) else S(R.string.summarise_again))
                                     }
                                 }
                             }
@@ -606,13 +608,13 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                     }
 
                     PItem.AskCard -> Column {
-                        SectionLabel("Ask this recording")
+                        SectionLabel(S(R.string.ask_this_recording))
                         Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp).animateContentSize()) {
                                 OutlinedTextField(
                                     value = question,
                                     onValueChange = { question = it },
-                                    placeholder = { Text("e.g. What did they decide about the budget?") },
+                                    placeholder = { Text(S(R.string.e_g_what_did_they_decide)) },
                                     singleLine = true,
                                     shape = RoundedCornerShape(12.dp),
                                     trailingIcon = {
@@ -622,7 +624,7 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                                                 answer = runCatching { Ask.ask(rec, question) }.getOrNull()
                                                 asking = false
                                             }
-                                        }) { Icon(Icons.AutoMirrored.Filled.Send, "Ask") }
+                                        }) { Icon(Icons.AutoMirrored.Filled.Send, S(R.string.ask)) }
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -630,12 +632,12 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                                 answer?.let { a ->
                                     Spacer(Modifier.height(10.dp))
                                     when {
-                                        a.passages.isEmpty() -> Text("Nothing in the transcript matches that.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        a.passages.isEmpty() -> Text(S(R.string.nothing_in_the_transcript_matches_that), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         a.text != null -> {
                                             Text(a.text, style = MaterialTheme.typography.bodyLarge)
-                                            Text("Gemini Nano · from these moments:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+                                            Text(S(R.string.gemini_nano_from_these_moments), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
                                         }
-                                        else -> Text("Here's where that comes up:", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(bottom = 4.dp))
+                                        else -> Text(S(R.string.here_s_where_that_comes_up), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(bottom = 4.dp))
                                     }
                                     a.passages.forEach { p ->
                                         Row(
@@ -656,11 +658,11 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
 
                     PItem.TranscriptTitle -> Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            SectionLabel("Transcript", Modifier.weight(1f))
+                            SectionLabel(S(R.string.transcript), Modifier.weight(1f))
                             if (rec.segments.isNotEmpty()) {
                                 FilterChip(
                                     selected = follow, onClick = { follow = !follow },
-                                    label = { Text("Follow") },
+                                    label = { Text(S(R.string.follow)) },
                                     leadingIcon = { Icon(Icons.Filled.MyLocation, null, Modifier.size(14.dp)) },
                                     modifier = Modifier.padding(top = 12.dp),
                                 )
@@ -669,7 +671,7 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                         if (rec.segments.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (rec.translations.isNotEmpty()) {
-                                    FilterChip(selected = showLang == null, onClick = { showLang = null }, label = { Text("Original") })
+                                    FilterChip(selected = showLang == null, onClick = { showLang = null }, label = { Text(S(R.string.original)) })
                                     rec.translations.keys.forEach { tag ->
                                         FilterChip(
                                             selected = showLang == tag, onClick = { showLang = tag },
@@ -680,7 +682,7 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                                 AssistChip(
                                     onClick = { pickLanguage = true },
                                     enabled = translating == null,
-                                    label = { Text("Translate") },
+                                    label = { Text(S(R.string.translate)) },
                                     leadingIcon = { Icon(Icons.Filled.Translate, null, Modifier.size(16.dp)) },
                                 )
                             }
@@ -691,13 +693,13 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                             OutlinedTextField(
                                 value = findQuery,
                                 onValueChange = { findQuery = it; findIndex = 0 },
-                                placeholder = { Text("Find in transcript") },
+                                placeholder = { Text(S(R.string.find_in_transcript)) },
                                 leadingIcon = { Icon(Icons.Filled.Search, null) },
                                 trailingIcon = {
                                     if (findQuery.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(if (matches.isEmpty()) "0" else "${findIndex + 1}/${matches.size}", style = MaterialTheme.typography.labelSmall)
-                                        IconButton(onClick = { jumpToMatch(findIndex - 1) }, enabled = matches.isNotEmpty()) { Icon(Icons.Filled.KeyboardArrowUp, "Previous match") }
-                                        IconButton(onClick = { jumpToMatch(findIndex + 1) }, enabled = matches.isNotEmpty()) { Icon(Icons.Filled.KeyboardArrowDown, "Next match") }
+                                        IconButton(onClick = { jumpToMatch(findIndex - 1) }, enabled = matches.isNotEmpty()) { Icon(Icons.Filled.KeyboardArrowUp, S(R.string.previous_match)) }
+                                        IconButton(onClick = { jumpToMatch(findIndex + 1) }, enabled = matches.isNotEmpty()) { Icon(Icons.Filled.KeyboardArrowDown, S(R.string.next_match)) }
                                     }
                                 },
                                 singleLine = true,
@@ -729,8 +731,8 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                                 .combinedClickable(
                                     onClick = { ensureLoaded(); seek(s.startMs) },
                                     onLongClick = { editLine = i },
-                                    onClickLabel = "Play from here",
-                                    onLongClickLabel = "Edit line",
+                                    onClickLabel = S(R.string.play_from_here),
+                                    onLongClickLabel = S(R.string.edit_line),
                                 )
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
                         ) {
@@ -740,7 +742,7 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     color = speakerColor(s.speaker),
-                                    modifier = Modifier.clickable(onClickLabel = "Rename speaker") { renameSpeaker = s.speaker }.padding(bottom = 2.dp),
+                                    modifier = Modifier.clickable(onClickLabel = S(R.string.rename_speaker)) { renameSpeaker = s.speaker }.padding(bottom = 2.dp),
                                 )
                             }
                             Row {
@@ -756,10 +758,10 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                         }
                         if (i == rec.segments.lastIndex) {
                             TranscriptActions(rec, onCopy = {
-                                clipboard.setText(AnnotatedString(Processing.textOf(rec))); toast("Transcript copied")
+                                clipboard.setText(AnnotatedString(Processing.textOf(rec))); toast(S(R.string.transcript_copied))
                             }, onRedo = { lib.update(rec.id) { it.copy(segments = emptyList(), transcript = null, summary = emptyList(), actionItems = emptyList()) } })
                             Text(
-                                "Tap a line to play from there · hold to edit" + if (rec.segments.any { it.speaker >= 0 }) " · tap a name to rename (speakers are estimated)" else "",
+                                S(R.string.tap_a_line_to_play_from) + if (rec.segments.any { it.speaker >= 0 }) S(R.string.tap_a_name_to_rename_speakers) else "",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -770,20 +772,20 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                         Column(Modifier.padding(16.dp).animateContentSize()) {
                             when {
                                 transcribing -> {
-                                    Text("Transcribing on this phone… ${(txProgress * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
+                                    Text(S(R.string.transcribing_on_this_phone, (txProgress * 100).toInt()), style = MaterialTheme.typography.labelMedium)
                                     LinearProgressIndicator(progress = { txProgress }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
                                     txLive.takeLast(4).forEach { sg -> Text(sg.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                 }
                                 !rec.transcript.isNullOrBlank() -> {
                                     SelectionContainer { Text(rec.transcript, style = MaterialTheme.typography.bodyMedium) }
                                     TranscriptActions(rec, onCopy = {
-                                        clipboard.setText(AnnotatedString(rec.transcript)); toast("Transcript copied")
+                                        clipboard.setText(AnnotatedString(rec.transcript)); toast(S(R.string.transcript_copied))
                                     }, onRedo = { lib.update(rec.id) { it.copy(transcript = null, summary = emptyList(), actionItems = emptyList()) } })
                                 }
                                 else -> {
-                                    Text("Turn this recording into searchable, timestamped text, privately on your phone.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(S(R.string.turn_this_recording_into_searchable_timestamped), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text("Label speakers", modifier = Modifier.weight(1f))
+                                        Text(S(R.string.label_speakers), modifier = Modifier.weight(1f))
                                         Switch(checked = labelSpeakers, onCheckedChange = { labelSpeakers = it })
                                     }
                                     Spacer(Modifier.height(8.dp))
@@ -798,12 +800,12 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                                             } catch (e: CancellationException) {
                                                 throw e
                                             } catch (e: Exception) {
-                                                txError = e.message ?: "Transcription failed"
+                                                txError = e.message ?: S(R.string.transcription_failed)
                                             } finally {
                                                 transcribing = false
                                             }
                                         }
-                                    }) { Icon(Icons.Filled.Subtitles, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Transcribe") }
+                                    }) { Icon(Icons.Filled.Subtitles, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(S(R.string.transcribe)) }
                                 }
                             }
                             txError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
@@ -811,11 +813,11 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                     }
 
                     PItem.Notes -> Column {
-                        SectionLabel("Notes")
+                        SectionLabel(S(R.string.notes))
                         OutlinedTextField(
                             value = notes,
                             onValueChange = { notes = it },
-                            placeholder = { Text("Add notes, action items, names…") },
+                            placeholder = { Text(S(R.string.add_notes_action_items_names)) },
                             minLines = 3,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
@@ -844,23 +846,23 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
 
     // --- Dialogs ---------------------------------------------------------------------------
     when (dialog) {
-        "rename" -> TextFieldDialog("Rename", rec.title, onDismiss = { dialog = null }) { t ->
+        "rename" -> TextFieldDialog(S(R.string.rename), rec.title, onDismiss = { dialog = null }) { t ->
             if (t.isNotBlank()) {
                 val old = rec.title
                 lib.update(rec.id) { it.copy(title = t, titleEdited = true) }
                 if (isCurrent) Playback.load(ctx, rec.copy(title = t), file, peaks)
-                UndoBus.show("Renamed") { lib.update(rec.id) { it.copy(title = old) } }
+                UndoBus.show(S(R.string.renamed)) { lib.update(rec.id) { it.copy(title = old) } }
             }
             dialog = null
         }
         "folder" -> TextFieldDialog(
-            "Move to folder", rec.folder, confirmLabel = "Move",
+            S(R.string.move_to_folder_2), rec.folder, confirmLabel = S(R.string.move),
             suggestions = lib.folders().filter { it != rec.folder },
             onDismiss = { dialog = null },
         ) { f -> lib.update(rec.id) { it.copy(folder = f) }; dialog = null }
         "edit" -> EditDialog(peaks = peaks, durationMs = duration, onDismiss = { dialog = null }) { ranges, label ->
             dialog = null
-            busy = "$label…"
+            busy = if (label == "Cutting") S(R.string.cutting) else S(R.string.trimming)
             Playback.unloadIf(rec.id)
             scope.launch {
                 val r = withContext(Dispatchers.IO) { runCatching { lib.edit(rec, ranges) } }
@@ -868,32 +870,32 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                 if (r.isSuccess) {
                     Haptics.perform(view, Haptics.Kind.START)
                     val rid = rec.id
-                    UndoBus.show(if (label == "Cutting") "Section removed" else "Trimmed") {
+                    UndoBus.show(if (label == "Cutting") S(R.string.section_removed) else S(R.string.trimmed)) {
                         scope.launch(Dispatchers.IO) { lib.undoEdit(rid) }
                     }
-                } else toast("Edit failed: ${r.exceptionOrNull()?.message}")
+                } else toast(S(R.string.edit_failed, r.exceptionOrNull()?.message))
             }
         }
         "export" -> ExportDialog(rec, onDismiss = { dialog = null })
         "clean" -> CleanDialog(onDismiss = { dialog = null }) { opts ->
             dialog = null
-            busy = "Cleaning up audio…"
+            busy = S(R.string.cleaning_up_audio)
             Playback.unloadIf(rec.id)
             scope.launch {
                 val r = withContext(Dispatchers.IO) {
-                    runCatching { lib.cleanUp(rec, opts) { p -> scope.launch(Dispatchers.Main) { busy = "Cleaning up audio… ${(p * 100).toInt()}%" } } }
+                    runCatching { lib.cleanUp(rec, opts) { p -> scope.launch(Dispatchers.Main) { busy = S(R.string.cleaning_up_audio_pct, (p * 100).toInt()) } } }
                 }
                 busy = null
                 if (r.isSuccess) {
                     Haptics.perform(view, Haptics.Kind.START)
                     val rid = rec.id
-                    UndoBus.show("Audio cleaned up") { scope.launch(Dispatchers.IO) { lib.undoEdit(rid) } }
-                } else toast("Clean-up failed: ${r.exceptionOrNull()?.message}")
+                    UndoBus.show(S(R.string.audio_cleaned_up)) { scope.launch(Dispatchers.IO) { lib.undoEdit(rid) } }
+                } else toast(S(R.string.clean_up_failed, r.exceptionOrNull()?.message))
             }
         }
         "clip" -> ClipDialog(peaks = peaks, durationMs = duration, hasTranscript = rec.segments.isNotEmpty(), onDismiss = { dialog = null }) { range, video ->
             dialog = null
-            busy = if (video) "Making video…" else "Making clip…"
+            busy = if (video) S(R.string.making_video) else S(R.string.making_clip)
             val accent = android.graphics.Color.argb(255, 255, 90, 95)
             scope.launch {
                 val f = withContext(Dispatchers.IO) {
@@ -901,7 +903,7 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                         val tmp = java.io.File(ctx.cacheDir, "clip").apply { mkdirs() }
                         val dir = lib.shareDir().apply { listFiles()?.forEach { it.delete() } }
                         if (video) com.verbatim.recorder.export.ClipMaker.videoClip(lib, rec, range, accent, dir, tmp) { p ->
-                            scope.launch(Dispatchers.Main) { busy = "Making video… ${(p * 100).toInt()}%" }
+                            scope.launch(Dispatchers.Main) { busy = S(R.string.making_video_pct, (p * 100).toInt()) }
                         } else com.verbatim.recorder.export.ClipMaker.audioClip(lib, rec, range, dir, tmp)
                     }
                 }
@@ -910,15 +912,15 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                     val mime = if (video) "video/mp4" else "audio/mp4"
                     ctx.startActivity(Intent.createChooser(
                         Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, lib.uriFor(file)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                        "Share clip",
+                        S(R.string.share_clip),
                     ))
-                }.onFailure { toast("Couldn't make the clip: ${it.message}") }
+                }.onFailure { toast(S(R.string.couldn_t_make_the_clip, it.message)) }
             }
         }
     }
     if (renameSpeaker >= 0) {
         val sp = renameSpeaker
-        TextFieldDialog("Name this speaker", rec.speakerNames[sp] ?: "", suggestions = rec.attendees.filter { it !in rec.speakerNames.values }, onDismiss = { renameSpeaker = -1 }) { name ->
+        TextFieldDialog(S(R.string.name_this_speaker), rec.speakerNames[sp] ?: "", suggestions = rec.attendees.filter { it !in rec.speakerNames.values }, onDismiss = { renameSpeaker = -1 }) { name ->
             lib.update(rec.id) { r ->
                 val names = if (name.isBlank()) r.speakerNames - sp else r.speakerNames + (sp to name)
                 val updated = r.copy(speakerNames = names)
@@ -938,7 +940,7 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                     val segs = r.segments.filterIndexed { k, _ -> k != li }
                     r.copy(segments = segs, translations = emptyMap(), transcript = Transcriber.plainText(segs) { r.speakerName(it) })
                 }
-                UndoBus.show("Line deleted") {
+                UndoBus.show(S(R.string.line_deleted)) {
                     lib.update(rec.id) { r ->
                         val segs = (r.segments + before).sortedBy { it.startMs }
                         r.copy(segments = segs, translations = emptyMap(), transcript = Transcriber.plainText(segs) { r.speakerName(it) })
@@ -958,7 +960,7 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
         val langs = remember { TranscriptTranslator.languages() }
         AlertDialog(
             onDismissRequest = { pickLanguage = false },
-            title = { Text("Translate to") },
+            title = { Text(S(R.string.translate_to)) },
             text = {
                 LazyColumn(Modifier.height(360.dp)) {
                     items(langs, key = { it.tag }) { l ->
@@ -966,7 +968,7 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                             l.name,
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable {
                                 pickLanguage = false
-                                translating = "Preparing…"
+                                translating = S(R.string.preparing)
                                 scope.launch {
                                     try {
                                         val out = TranscriptTranslator.translate(rec.segments.map { it.text }, l.tag) { p, msg ->
@@ -977,7 +979,7 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                                     } catch (e: CancellationException) {
                                         throw e
                                     } catch (e: Exception) {
-                                        toast(e.message ?: "Translation failed")
+                                        toast(e.message ?: S(R.string.translation_failed))
                                     } finally {
                                         translating = null
                                     }
@@ -987,12 +989,12 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { pickLanguage = false }) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = { pickLanguage = false }) { Text(S(R.string.cancel)) } },
         )
     }
     if (editMark >= 0 && editMark < rec.bookmarks.size) {
         val mi = editMark
-        TextFieldDialog("Name bookmark", rec.bookmarks[mi].label, suggestions = MARK_LABELS, onDismiss = { editMark = -1 }) { label ->
+        TextFieldDialog(S(R.string.name_bookmark), rec.bookmarks[mi].label, suggestions = MARK_LABELS, onDismiss = { editMark = -1 }) { label ->
             lib.update(rec.id) { r -> r.copy(bookmarks = r.bookmarks.mapIndexed { k, b -> if (k == mi) b.copy(label = label) else b }) }
             editMark = -1
         }
@@ -1019,13 +1021,13 @@ private fun LineEditDialog(initial: String, onDismiss: () -> Unit, onDelete: () 
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit line") },
+        title = { Text(S(R.string.edit_line)) },
         text = { OutlinedTextField(value = text, onValueChange = { text = it }, minLines = 2, modifier = Modifier.fillMaxWidth()) },
-        confirmButton = { TextButton(onClick = { if (text.isNotBlank()) onSave(text.trim()) }) { Text("Save") } },
+        confirmButton = { TextButton(onClick = { if (text.isNotBlank()) onSave(text.trim()) }) { Text(S(R.string.save)) } },
         dismissButton = {
             Row {
-                TextButton(onClick = onDelete) { Text("Delete line", color = MaterialTheme.colorScheme.error) }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                TextButton(onClick = onDelete) { Text(S(R.string.delete_line), color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = onDismiss) { Text(S(R.string.cancel)) }
             }
         },
     )
@@ -1044,13 +1046,13 @@ private fun TagRow(rec: Recording) {
                 selected = false,
                 onClick = { lib.update(rec.id) { it.copy(tags = it.tags - t) } },
                 label = { Text("#$t") },
-                trailingIcon = { Icon(Icons.Filled.Close, "Remove tag", Modifier.size(14.dp)) },
+                trailingIcon = { Icon(Icons.Filled.Close, S(R.string.remove_tag), Modifier.size(14.dp)) },
             )
         }
-        AssistChip(onClick = { addTagRequest(rec.id) }, label = { Text("Tag") }, leadingIcon = { Icon(Icons.Filled.Add, null, Modifier.size(16.dp)) })
+        AssistChip(onClick = { addTagRequest(rec.id) }, label = { Text(S(R.string.tag)) }, leadingIcon = { Icon(Icons.Filled.Add, null, Modifier.size(16.dp)) })
         AssistChip(
             onClick = { pickColor = !pickColor },
-            label = { Text("Color") },
+            label = { Text(S(R.string.color)) },
             leadingIcon = {
                 Box(
                     Modifier.size(14.dp).clip(CircleShape)
@@ -1071,7 +1073,7 @@ private fun TagRow(rec: Recording) {
                         .border(if (rec.color == i) 2.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
                         .clickable { lib.update(rec.id) { it.copy(color = i) }; pickColor = false },
                     contentAlignment = Alignment.Center,
-                ) { if (i == 0) Icon(Icons.Filled.Close, "No color", Modifier.size(14.dp)) }
+                ) { if (i == 0) Icon(Icons.Filled.Close, S(R.string.no_color), Modifier.size(14.dp)) }
             }
         }
     }
@@ -1086,7 +1088,7 @@ private fun TagDialogHost(rec: Recording) {
     val lib = Graph.library
     if (tagRequest.value == rec.id) {
         TextFieldDialog(
-            "Add tag", "", confirmLabel = "Add",
+            S(R.string.add_tag), "", confirmLabel = S(R.string.add),
             suggestions = lib.tags().filter { it !in rec.tags },
             onDismiss = { tagRequest.value = null },
         ) { t ->
@@ -1101,17 +1103,17 @@ private fun TagDialogHost(rec: Recording) {
 private fun TranscriptActions(rec: Recording, onCopy: () -> Unit, onRedo: () -> Unit) {
     val ctx = LocalContext.current
     Row(Modifier.padding(top = 8.dp)) {
-        TextButton(onClick = onCopy) { Icon(Icons.Filled.ContentCopy, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Copy") }
+        TextButton(onClick = onCopy) { Icon(Icons.Filled.ContentCopy, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(S(R.string.copy)) }
         TextButton(onClick = {
             ctx.startActivity(
                 Intent.createChooser(
                     Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, rec.title).putExtra(Intent.EXTRA_TEXT, Exporter.text(rec, markdown = false)),
-                    "Share transcript",
+                    S(R.string.share_transcript),
                 )
             )
-        }) { Icon(Icons.Filled.Share, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Share") }
+        }) { Icon(Icons.Filled.Share, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(S(R.string.share)) }
         Spacer(Modifier.weight(1f))
-        TextButton(onClick = onRedo) { Text("Redo") }
+        TextButton(onClick = onRedo) { Text(S(R.string.redo)) }
     }
 }
 
@@ -1129,24 +1131,24 @@ private fun ExportDialog(rec: Recording, onDismiss: () -> Unit) {
                 }
             }
             res.onSuccess { f ->
-                if (f == null) Toast.makeText(ctx, "Saved to Downloads › Verbatim", Toast.LENGTH_SHORT).show()
+                if (f == null) Toast.makeText(ctx, S(R.string.saved_to_downloads_verbatim), Toast.LENGTH_SHORT).show()
                 else ctx.startActivity(
                     Intent.createChooser(
                         Intent(Intent.ACTION_SEND).setType(kind.mime).putExtra(Intent.EXTRA_STREAM, lib.uriFor(f)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                        "Share ${kind.label}",
+                        S(R.string.share_2, kind.label),
                     )
                 )
                 onDismiss()
-            }.onFailure { Toast.makeText(ctx, it.message ?: "Export failed", Toast.LENGTH_LONG).show() }
+            }.onFailure { Toast.makeText(ctx, it.message ?: S(R.string.export_failed), Toast.LENGTH_LONG).show() }
         }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Export") },
+        title = { Text(S(R.string.export)) },
         text = {
             Column {
                 Text(
-                    "Title, summary, action items, notes, bookmarks and the timestamped transcript.",
+                    S(R.string.title_summary_action_items_notes_bookmarks),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1155,13 +1157,13 @@ private fun ExportDialog(rec: Recording, onDismiss: () -> Unit) {
                     val enabled = k != ExportKind.SRT || rec.segments.isNotEmpty()
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(k.label, modifier = Modifier.weight(1f), color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = { run(k, save = false) }, enabled = enabled) { Text("Share") }
-                        TextButton(onClick = { run(k, save = true) }, enabled = enabled) { Text("Save") }
+                        TextButton(onClick = { run(k, save = false) }, enabled = enabled) { Text(S(R.string.share)) }
+                        TextButton(onClick = { run(k, save = true) }, enabled = enabled) { Text(S(R.string.save)) }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(S(R.string.close)) } },
     )
 }
 
@@ -1174,12 +1176,12 @@ private fun EditDialog(peaks: ByteArray, durationMs: Long, onDismiss: () -> Unit
     val kept = if (removeMode) durationMs - (end - start) else end - start
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Trim or cut") },
+        title = { Text(S(R.string.trim_or_cut)) },
         text = {
             Column {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !removeMode, onClick = { removeMode = false }, label = { Text("Keep selection") })
-                    FilterChip(selected = removeMode, onClick = { removeMode = true }, label = { Text("Remove selection") })
+                    FilterChip(selected = !removeMode, onClick = { removeMode = false }, label = { Text(S(R.string.keep_selection)) })
+                    FilterChip(selected = removeMode, onClick = { removeMode = true }, label = { Text(S(R.string.remove_selection)) })
                 }
                 Spacer(Modifier.height(8.dp))
                 val shown = if (removeMode) null else range
@@ -1192,8 +1194,8 @@ private fun EditDialog(peaks: ByteArray, durationMs: Long, onDismiss: () -> Unit
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    if (removeMode) "Removes ${formatDuration(end - start)} from the middle; keeps ${formatDuration(kept)}."
-                    else "Keeps ${formatDuration(kept)}; removes the rest.",
+                    if (removeMode) S(R.string.removes_from_the_middle_keeps, formatDuration(end - start), formatDuration(kept))
+                    else S(R.string.keeps_removes_the_rest, formatDuration(kept)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1206,9 +1208,9 @@ private fun EditDialog(peaks: ByteArray, durationMs: Long, onDismiss: () -> Unit
                     if (removeMode) onApply(listOfNotNull((0L..start).takeIf { start > 0 }, (end..durationMs).takeIf { end < durationMs }), "Cutting")
                     else onApply(listOf(start..end), "Trimming")
                 },
-            ) { Text(if (removeMode) "Cut" else "Trim") }
+            ) { Text(if (removeMode) S(R.string.cut) else S(R.string.trim)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(S(R.string.cancel)) } },
     )
 }
 
@@ -1219,20 +1221,20 @@ private fun CleanDialog(onDismiss: () -> Unit, onApply: (com.verbatim.recorder.a
     var dereverb by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Clean up audio") },
+        title = { Text(S(R.string.clean_up_audio)) },
         text = {
             Column {
-                Text("Processed on your phone. You can undo it afterwards.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(S(R.string.processed_on_your_phone_you_can), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
-                SettingSwitch("Reduce noise", "Hiss, hum, fans and traffic", denoise) { denoise = it }
-                SettingSwitch("Level volume", "Quiet and loud voices evened out", level) { level = it }
-                SettingSwitch("Reduce echo", "For big or empty rooms", dereverb) { dereverb = it }
+                SettingSwitch(S(R.string.reduce_noise), S(R.string.hiss_hum_fans_and_traffic), denoise) { denoise = it }
+                SettingSwitch(S(R.string.level_volume), S(R.string.quiet_and_loud_voices_evened_out), level) { level = it }
+                SettingSwitch(S(R.string.reduce_echo), S(R.string.for_big_or_empty_rooms), dereverb) { dereverb = it }
             }
         },
         confirmButton = {
-            TextButton(enabled = denoise || level || dereverb, onClick = { onApply(com.verbatim.recorder.audio.AudioCleaner.Options(denoise, dereverb, level)) }) { Text("Clean up") }
+            TextButton(enabled = denoise || level || dereverb, onClick = { onApply(com.verbatim.recorder.audio.AudioCleaner.Options(denoise, dereverb, level)) }) { Text(S(R.string.clean_up)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(S(R.string.cancel)) } },
     )
 }
 
@@ -1246,22 +1248,22 @@ private fun ClipDialog(peaks: ByteArray, durationMs: Long, hasTranscript: Boolea
     val tooLong = video && end - start > com.verbatim.recorder.export.ClipMaker.MAX_VIDEO_MS
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Share a clip") },
+        title = { Text(S(R.string.share_a_clip)) },
         text = {
             Column {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !video, onClick = { video = false }, label = { Text("Audio") })
-                    FilterChip(selected = video, onClick = { video = true }, label = { Text("Video with captions") })
+                    FilterChip(selected = !video, onClick = { video = false }, label = { Text(S(R.string.audio)) })
+                    FilterChip(selected = video, onClick = { video = true }, label = { Text(S(R.string.video_with_captions)) })
                 }
                 Spacer(Modifier.height(8.dp))
                 SeekWaveform(peaks, progress = 1f, markers = emptyList(), onSeek = {}, dimOutside = range, modifier = Modifier.fillMaxWidth().height(56.dp))
                 RangeSlider(value = range, onValueChange = { range = it })
                 Text("${formatDuration(start)} – ${formatDuration(end)} · ${formatDuration(end - start)}", style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono))
-                if (video && !hasTranscript) Text("Transcribe first to get captions; otherwise the video shows the waveform.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (tooLong) Text("Videos can be up to 3 minutes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                if (video && !hasTranscript) Text(S(R.string.transcribe_first_to_get_captions_otherwise), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (tooLong) Text(S(R.string.videos_can_be_up_to_3), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
         },
-        confirmButton = { TextButton(enabled = end - start > 1000 && !tooLong, onClick = { onMake(start..end, video) }) { Text("Make clip") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(enabled = end - start > 1000 && !tooLong, onClick = { onMake(start..end, video) }) { Text(S(R.string.make_clip)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(S(R.string.cancel)) } },
     )
 }

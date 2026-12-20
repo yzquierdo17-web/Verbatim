@@ -1,5 +1,6 @@
 package com.verbatim.recorder.playback
 
+import com.verbatim.recorder.S
 import android.app.PendingIntent
 import android.content.Intent
 import android.net.Uri
@@ -46,8 +47,8 @@ class PlaybackService : MediaLibraryService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val buttons = ImmutableList.of(
-            CommandButton.Builder().setDisplayName("Bookmark").setIconResId(R.drawable.ic_w_flag).setSessionCommand(cmdBookmark).build(),
-            CommandButton.Builder().setDisplayName("Record memo").setIconResId(R.drawable.ic_stat_mic).setSessionCommand(cmdRecord).build(),
+            CommandButton.Builder().setDisplayName(S(R.string.bookmark)).setIconResId(R.drawable.ic_w_flag).setSessionCommand(cmdBookmark).build(),
+            CommandButton.Builder().setDisplayName(S(R.string.record_memo)).setIconResId(R.drawable.ic_stat_mic).setSessionCommand(cmdRecord).build(),
         )
         session = MediaLibrarySession.Builder(this, Playback.player(this), Callback(buttons))
             .setSessionActivity(open)
@@ -94,8 +95,8 @@ class PlaybackService : MediaLibraryService() {
 
     private fun children(parentId: String): List<MediaItem> = when {
         parentId == ROOT -> buildList {
-            add(folderItem(RECENT, "Recent"))
-            add(folderItem(STARRED, "Starred"))
+            add(folderItem(RECENT, S(R.string.recent)))
+            add(folderItem(STARRED, S(R.string.starred)))
             Graph.library.folders().forEach { add(folderItem("$FOLDER$it", it)) }
         }
         parentId == RECENT -> visible().take(50).map(::playable)
@@ -117,7 +118,7 @@ class PlaybackService : MediaLibraryService() {
         override fun onGetLibraryRoot(
             session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?,
         ): ListenableFuture<LibraryResult<MediaItem>> =
-            Futures.immediateFuture(LibraryResult.ofItem(folderItem(ROOT, "Verbatim"), params))
+            Futures.immediateFuture(LibraryResult.ofItem(folderItem(ROOT, S(R.string.verbatim)), params))
 
         override fun onGetChildren(
             session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String,
@@ -149,13 +150,13 @@ class PlaybackService : MediaLibraryService() {
                 CMD_BOOKMARK -> {
                     val id = session.player.currentMediaItem?.mediaId
                     val at = session.player.currentPosition
-                    if (id != null) Graph.library.update(id) { it.copy(bookmarks = (it.bookmarks + Bookmark(at, "From car")).sortedBy { b -> b.ms }) }
+                    if (id != null) Graph.library.update(id) { it.copy(bookmarks = (it.bookmarks + Bookmark(at, S(R.string.from_car))).sortedBy { b -> b.ms }) }
                 }
                 CMD_RECORD -> {
                     // Android may block starting the mic from the background on some versions;
                     // report that instead of failing silently.
                     session.player.pause()
-                    val ok = runCatching { RecorderHub.start(this@PlaybackService, title = "Voice memo") }.isSuccess
+                    val ok = runCatching { RecorderHub.start(this@PlaybackService, title = S(R.string.voice_memo)) }.isSuccess
                     if (!ok) return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_PERMISSION_DENIED))
                 }
             }

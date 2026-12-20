@@ -36,7 +36,7 @@ object FolderBackup {
 
     fun folderName(context: Context): String? {
         val uri = Graph.settings.backupFolder.value.takeIf { it.isNotBlank() } ?: return null
-        return runCatching { DocumentFile.fromTreeUri(context, Uri.parse(uri))?.name }.getOrNull() ?: "Selected folder"
+        return runCatching { DocumentFile.fromTreeUri(context, Uri.parse(uri))?.name }.getOrNull() ?: S(R.string.selected_folder)
     }
 }
 

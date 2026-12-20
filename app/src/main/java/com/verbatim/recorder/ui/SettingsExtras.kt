@@ -2,6 +2,8 @@
 
 package com.verbatim.recorder.ui
 
+import com.verbatim.recorder.S
+import com.verbatim.recorder.R
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Intent
@@ -71,31 +73,31 @@ fun AiSettingsSection(card: @Composable (@Composable () -> Unit) -> Unit) {
     val split by s.splitMinutes.collectAsStateWithLifecycle()
     val reason = remember { Transcriber.unsupportedReason(ctx) }
 
-    SectionLabel("Transcription & AI")
+    SectionLabel(S(R.string.transcription_ai))
     card {
-        SettingSwitch("Live transcription", "Captions while you record; transcript ready the moment you stop", live && reason == null, enabled = reason == null) { s.setLiveTranscribe(it) }
+        SettingSwitch(S(R.string.live_transcription), S(R.string.captions_while_you_record_transcript_ready), live && reason == null, enabled = reason == null) { s.setLiveTranscribe(it) }
         reason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = VColors.Warn, modifier = Modifier.padding(top = 4.dp)) }
         SettingsDivider()
-        SettingSwitch("Label speakers", "Group transcript lines by voice (Speaker 1, Speaker 2…)", speakers) { s.setLabelSpeakers(it) }
+        SettingSwitch(S(R.string.label_speakers), S(R.string.group_transcript_lines_by_voice_speaker), speakers) { s.setLabelSpeakers(it) }
         SettingsDivider()
-        SettingSwitch("Smart titles", "Name recordings from what was said, e.g. \"Budget Review · Mike\"", autoTitle) { s.setAutoTitle(it) }
+        SettingSwitch(S(R.string.smart_titles), S(R.string.name_recordings_from_what_was_said), autoTitle) { s.setAutoTitle(it) }
         Text(
-            "Summaries use Gemini Nano on supported phones and a built-in offline engine everywhere else. Nothing is uploaded.",
+            S(R.string.summaries_use_gemini_nano_on_supported),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp),
         )
     }
 
-    SectionLabel("Language & meetings")
+    SectionLabel(S(R.string.language_meetings))
     card {
         val lang by s.txLanguage.collectAsStateWithLifecycle()
         var langOpen by remember { mutableStateOf(false) }
         val langName = com.verbatim.recorder.transcribe.TranscriptTranslator.SPEECH_LANGUAGES.firstOrNull { it.first == lang }?.second ?: lang
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Transcription language", style = MaterialTheme.typography.bodyLarge)
-                Text("The language people speak in your recordings", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(S(R.string.transcription_language), style = MaterialTheme.typography.bodyLarge)
+                Text(S(R.string.the_language_people_speak_in_your), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             androidx.compose.foundation.layout.Box {
                 TextButton(onClick = { langOpen = true }) { Text(langName) }
@@ -107,22 +109,22 @@ fun AiSettingsSection(card: @Composable (@Composable () -> Unit) -> Unit) {
             }
         }
         Text(
-            "Other languages work offline once your phone has their speech pack (Settings › System › Languages › Speech on Pixels).",
+            S(R.string.other_languages_work_offline_once_your),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         SettingsDivider()
         val cal by s.calendarTitles.collectAsStateWithLifecycle()
         val calPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> s.setCalendarTitles(ok) }
-        SettingSwitch("Meeting mode", "Name recordings after the calendar event happening now; attendees become speaker-name suggestions", cal) { on ->
+        SettingSwitch(S(R.string.meeting_mode), S(R.string.name_recordings_after_the_calendar_event), cal) { on ->
             if (on && !com.verbatim.recorder.meeting.CalendarLookup.hasPermission(ctx)) calPermission.launch(android.Manifest.permission.READ_CALENDAR)
             else s.setCalendarTitles(on)
         }
     }
 
-    SectionLabel("Long recordings")
+    SectionLabel(S(R.string.long_recordings))
     card {
-        Text("Split into a new file every", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 6.dp))
-        val options = listOf(0 to "Off", 30 to "30 min", 60 to "1 hour", 120 to "2 hours")
+        Text(S(R.string.split_into_a_new_file_every), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 6.dp))
+        val options = listOf(0 to S(R.string.off), 30 to "30 min", 60 to "1 hour", 120 to "2 hours")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             options.forEach { (v, l) ->
                 FilterChip(
@@ -131,7 +133,7 @@ fun AiSettingsSection(card: @Composable (@Composable () -> Unit) -> Unit) {
                 )
             }
         }
-        Text("Recording continues without a gap; each part is saved as soon as it's done.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+        Text(S(R.string.recording_continues_without_a_gap_each), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
     }
 }
 
@@ -143,10 +145,10 @@ fun ScheduleSection(card: @Composable (@Composable () -> Unit) -> Unit) {
     var editing by remember { mutableStateOf<ScheduledRecording?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
 
-    SectionLabel("Scheduled recordings")
+    SectionLabel(S(R.string.scheduled_recordings))
     card {
         if (items.isEmpty()) {
-            Text("Start recording automatically for a class, meeting or show.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(S(R.string.start_recording_automatically_for_a_class), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         items.sortedBy { it.hour * 60 + it.minute }.forEachIndexed { i, item ->
             if (i > 0) SettingsDivider()
@@ -160,25 +162,25 @@ fun ScheduleSection(card: @Composable (@Composable () -> Unit) -> Unit) {
                     }
                 }
                 Switch(checked = item.enabled, onCheckedChange = { Scheduler.upsert(ctx, item.copy(enabled = it)) })
-                IconButton(onClick = { Scheduler.remove(ctx, item.id) }) { Icon(Icons.Filled.Delete, "Delete schedule") }
+                IconButton(onClick = { Scheduler.remove(ctx, item.id) }) { Icon(Icons.Filled.Delete, S(R.string.delete_schedule)) }
             }
         }
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = {
             val now = LocalTime.now().plusMinutes(5)
-            editing = ScheduledRecording(Scheduler.nextId(), "Scheduled recording", now.hour, now.minute, 60, date = LocalDate.now().toString())
-        }) { Icon(Icons.Filled.Add, null); Spacer(Modifier.width(6.dp)); Text("Add schedule") }
+            editing = ScheduledRecording(Scheduler.nextId(), S(R.string.scheduled_recording), now.hour, now.minute, 60, date = LocalDate.now().toString())
+        }) { Icon(Icons.Filled.Add, null); Spacer(Modifier.width(6.dp)); Text(S(R.string.add_schedule)) }
 
         // Permission nudges (re-checked after returning from system settings)
         LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh++ }
         androidx.compose.runtime.key(refresh) {
             if (!Scheduler.canExact(ctx) && Build.VERSION.SDK_INT >= 31) {
-                PermissionHint("Allow exact alarms so recordings start on time.") {
+                PermissionHint(S(R.string.allow_exact_alarms_so_recordings_start)) {
                     ctx.startActivity(Intent(AndroidSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${ctx.packageName}")))
                 }
             }
             if (!Scheduler.canFullScreen(ctx) && Build.VERSION.SDK_INT >= 34) {
-                PermissionHint("Allow full-screen alerts so Verbatim can open and start recording while your phone is locked.") {
+                PermissionHint(S(R.string.allow_full_screen_alerts_so_verbatim)) {
                     ctx.startActivity(Intent(AndroidSettings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${ctx.packageName}")))
                 }
             }
@@ -191,7 +193,7 @@ fun ScheduleSection(card: @Composable (@Composable () -> Unit) -> Unit) {
 private fun PermissionHint(text: String, onFix: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = MaterialTheme.typography.bodySmall, color = VColors.Warn, modifier = Modifier.weight(1f))
-        TextButton(onClick = onFix) { Text("Allow") }
+        TextButton(onClick = onFix) { Text(S(R.string.allow)) }
     }
 }
 
@@ -199,13 +201,13 @@ private fun PermissionHint(text: String, onFix: () -> Unit) {
 private fun ScheduleDialog(initial: ScheduledRecording, onDismiss: () -> Unit, onSave: (ScheduledRecording) -> Unit) {
     val ctx = LocalContext.current
     var item by remember { mutableStateOf(initial) }
-    val dayLetters = listOf("M", "T", "W", "T", "F", "S", "S")
+    val dayLetters = java.time.DayOfWeek.entries.map { it.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.getDefault()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Scheduled recording") },
+        title = { Text(S(R.string.scheduled_recording_2)) },
         text = {
             Column {
-                OutlinedTextField(value = item.title, onValueChange = { item = item.copy(title = it) }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = item.title, onValueChange = { item = item.copy(title = it) }, label = { Text(S(R.string.title)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = {
@@ -218,7 +220,7 @@ private fun ScheduleDialog(initial: ScheduledRecording, onDismiss: () -> Unit, o
                         }) { Text(d.format(DateTimeFormatter.ofPattern("EEE, MMM d"))) }
                     }
                 }
-                Text("Repeat", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                Text(S(R.string.repeat), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     (1..7).forEach { d ->
                         FilterChip(
@@ -231,23 +233,23 @@ private fun ScheduleDialog(initial: ScheduledRecording, onDismiss: () -> Unit, o
                         )
                     }
                 }
-                Text("Length", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                Text(S(R.string.length), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(15, 30, 45, 60, 90, 120, 180).forEach { m ->
-                        FilterChip(selected = item.durationMin == m, onClick = { item = item.copy(durationMin = m) }, label = { Text(if (m < 60) "${m}m" else "${m / 60}h" + if (m % 60 > 0) "${m % 60}" else "") })
+                        FilterChip(selected = item.durationMin == m, onClick = { item = item.copy(durationMin = m) }, label = { Text(if (m < 60) S(R.string.m, m) else S(R.string.h, m / 60) + if (m % 60 > 0) "${m % 60}" else "") })
                     }
                 }
                 val next = Scheduler.nextTrigger(item)
                 Text(
-                    next?.let { "Next: " + it.format(DateTimeFormatter.ofPattern("EEE, MMM d 'at' h:mm a")) } ?: "That time has already passed",
+                    next?.let { S(R.string.next_2) + it.format(DateTimeFormatter.ofPattern("EEE, MMM d 'at' h:mm a")) } ?: S(R.string.that_time_has_already_passed),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (next == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 10.dp),
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(item.copy(enabled = true, title = item.title.ifBlank { "Scheduled recording" })) }, enabled = Scheduler.nextTrigger(item) != null) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { onSave(item.copy(enabled = true, title = item.title.ifBlank { S(R.string.scheduled_recording) })) }, enabled = Scheduler.nextTrigger(item) != null) { Text(S(R.string.save)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(S(R.string.cancel)) } },
     )
 }
 
@@ -265,14 +267,14 @@ fun DriveSection(card: @Composable (@Composable () -> Unit) -> Unit) {
         s.setDriveBackup(true)
         error = null
         val n = DriveBackup.enqueueAll(ctx)
-        if (n > 0) Toast.makeText(ctx, "Backing up $n recording${if (n == 1) "" else "s"}", Toast.LENGTH_SHORT).show()
+        if (n > 0) Toast.makeText(ctx, P(R.plurals.backing_up_n, n), Toast.LENGTH_SHORT).show()
     }
     val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
         val ok = runCatching { Identity.getAuthorizationClient(ctx).getAuthorizationResultFromIntent(res.data).accessToken != null }.getOrDefault(false)
-        if (ok) turnOn() else error = "Google Drive access wasn't granted."
+        if (ok) turnOn() else error = S(R.string.drive_not_granted)
     }
 
-    SectionLabel("Backup")
+    SectionLabel(S(R.string.backup))
     card {
         val folder by s.backupFolder.collectAsStateWithLifecycle()
         val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -282,23 +284,23 @@ fun DriveSection(card: @Composable (@Composable () -> Unit) -> Unit) {
                 }
                 s.setBackupFolder(uri.toString())
                 val n = com.verbatim.recorder.backup.FolderBackup.enqueueAll(ctx)
-                Toast.makeText(ctx, "Copying $n recordings to the folder", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, S(R.string.copying_recordings_to_the_folder, n), Toast.LENGTH_SHORT).show()
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Backup folder", style = MaterialTheme.typography.bodyLarge)
+                Text(S(R.string.backup_folder), style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    if (folder.isBlank()) "Copy new recordings to an SD card, USB drive or a sync app's folder"
-                    else "Copying to: " + (com.verbatim.recorder.backup.FolderBackup.folderName(ctx) ?: "folder"),
+                    if (folder.isBlank()) S(R.string.copy_new_recordings_to_an_sd)
+                    else S(R.string.copying_to) + (com.verbatim.recorder.backup.FolderBackup.folderName(ctx) ?: "folder"),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (folder.isBlank()) TextButton(onClick = { pickFolder.launch(null) }) { Text("Choose") }
-            else TextButton(onClick = { s.setBackupFolder("") }) { Text("Stop") }
+            if (folder.isBlank()) TextButton(onClick = { pickFolder.launch(null) }) { Text(S(R.string.choose)) }
+            else TextButton(onClick = { s.setBackupFolder("") }) { Text(S(R.string.stop)) }
         }
         SettingsDivider()
-        SettingSwitch("Google Drive", "Upload every new recording to a Verbatim folder in your Drive", enabled) { on ->
+        SettingSwitch(S(R.string.google_drive), S(R.string.upload_every_new_recording_to_a), enabled) { on ->
             if (!on) { s.setDriveBackup(false); return@SettingSwitch }
             Identity.getAuthorizationClient(ctx).authorize(DriveBackup.authRequest())
                 .addOnSuccessListener { r ->
@@ -311,11 +313,11 @@ fun DriveSection(card: @Composable (@Composable () -> Unit) -> Unit) {
                 }
         }
         if (enabled) {
-            Text("$backedUp of $total recordings in Drive", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
-            if (backedUp < total) TextButton(onClick = { DriveBackup.enqueueAll(ctx) }) { Text("Back up the rest now") }
+            Text(S(R.string.of_recordings_in_drive, backedUp, total), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+            if (backedUp < total) TextButton(onClick = { DriveBackup.enqueueAll(ctx) }) { Text(S(R.string.back_up_the_rest_now)) }
         }
         error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp)) }
-        Text("Verbatim can only see files it creates in your Drive.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+        Text(S(R.string.verbatim_can_only_see_files_it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
     }
 }
 

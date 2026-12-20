@@ -148,4 +148,36 @@ class ScreenshotTest {
             Graph.settings.setThemeMode("dark")
         }
     }
+
+    /** The same screens in Arabic (right-to-left) and Spanish (longer words), to catch layout breakage. */
+    @Test
+    fun walkThroughTranslated() {
+        if (Build.VERSION.SDK_INT < 33) return
+        val lm = ctx.getSystemService(android.app.LocaleManager::class.java)
+        Graph.settings.setOnboarded(true)
+        Graph.settings.setThemeMode("dark")
+        Graph.settings.setAppLock(false)
+        seed()
+        try {
+            for (tag in listOf("ar", "es")) {
+                lm.applicationLocales = android.os.LocaleList.forLanguageTags(tag)
+                Thread.sleep(1500)
+                val conf = android.content.res.Configuration(ctx.resources.configuration).apply { setLocale(java.util.Locale.forLanguageTag(tag)) }
+                val res = ctx.createConfigurationContext(conf).resources
+                ActivityScenario.launch(MainActivity::class.java).use {
+                    shot("${tag}_1_record")
+                    tap(res.getString(R.string.nav_library))
+                    compose.waitUntil(10_000) { compose.onAllNodesWithText("Budget review · Mike").fetchSemanticsNodes().isNotEmpty() }
+                    shot("${tag}_2_library")
+                    tap("Budget review · Mike")
+                    shot("${tag}_3_player")
+                    it.onActivity { a -> a.onBackPressedDispatcher.onBackPressed() }
+                    tap(res.getString(R.string.nav_settings))
+                    shot("${tag}_4_settings")
+                }
+            }
+        } finally {
+            lm.applicationLocales = android.os.LocaleList.getEmptyLocaleList()
+        }
+    }
 }

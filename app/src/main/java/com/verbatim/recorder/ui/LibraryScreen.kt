@@ -2,6 +2,8 @@
 
 package com.verbatim.recorder.ui
 
+import com.verbatim.recorder.S
+import com.verbatim.recorder.R
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -51,7 +53,7 @@ import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Label
+import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
@@ -104,12 +106,12 @@ private const val TRASH = "trash"
 private const val PRIVATE = "private"
 
 /** Built-in "smart folders": saved searches that fill themselves. */
-private val SMART_FOLDERS = listOf(
-    "s:week" to "This week",
-    "s:meetings" to "Meetings",
-    "s:actions" to "Action items",
-    "s:untranscribed" to "Not transcribed",
-    "s:long" to "Over 30 min",
+private val SMART_FOLDERS get() = listOf(
+    "s:week" to S(R.string.this_week),
+    "s:meetings" to S(R.string.meetings),
+    "s:actions" to S(R.string.action_items),
+    "s:untranscribed" to S(R.string.not_transcribed),
+    "s:long" to S(R.string.over_30_min),
 )
 
 private fun dayKey(ts: Long) = java.time.Instant.ofEpochMilli(ts).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
@@ -155,7 +157,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
                 if (r.isSuccess) ok++ else failed++
             }
             importing = false
-            Toast.makeText(ctx, "Imported $ok" + (if (failed > 0) " · $failed couldn't be read" else ""), Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, S(R.string.imported, ok) + (if (failed > 0) " · $failed couldn't be read" else ""), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -219,7 +221,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
                     if (filter == TRASH) ids.forEach { lib.deleteForever(it) }
                     else {
                         lib.trashMany(ids)
-                        UndoBus.show("Moved ${ids.size} to trash") { lib.updateMany(ids) { it.copy(trashedAt = null) } }
+                        UndoBus.show(S(R.string.moved_to_trash, ids.size)) { lib.updateMany(ids) { it.copy(trashedAt = null) } }
                     }
                     selection = emptySet()
                 },
@@ -227,7 +229,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
                     val ids = selection
                     val makePrivate = !all.filter { it.id in ids }.all { it.isPrivate }
                     lib.updateMany(ids) { it.copy(isPrivate = makePrivate) }
-                    UndoBus.show(if (makePrivate) "Moved ${ids.size} to Private" else "Removed ${ids.size} from Private") {
+                    UndoBus.show(if (makePrivate) S(R.string.moved_to_private, ids.size) else S(R.string.removed_from_private, ids.size)) {
                         lib.updateMany(ids) { it.copy(isPrivate = !makePrivate) }
                     }
                     selection = emptySet()
@@ -236,23 +238,23 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
         } else {
             Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Library", style = MaterialTheme.typography.titleLarge)
+                    Text(S(R.string.library), style = MaterialTheme.typography.titleLarge)
                     Text(
-                        "${live.size} recording${if (live.size == 1) "" else "s"} · ${formatDuration(live.sumOf { it.durationMs })} total",
+                        P(R.plurals.n_recordings, live.size) + " · " + S(R.string.duration_total, formatDuration(live.sumOf { it.durationMs })),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 IconButton(onClick = { importer.launch(arrayOf("audio/*")) }, enabled = !importing) {
-                    Icon(Icons.Filled.UploadFile, "Import audio")
+                    Icon(Icons.Filled.UploadFile, S(R.string.import_audio))
                 }
                 IconButton(onClick = { calendar = !calendar }) {
-                    Icon(if (calendar) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.CalendarMonth, if (calendar) "List view" else "Calendar view")
+                    Icon(if (calendar) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.CalendarMonth, if (calendar) S(R.string.list_view) else S(R.string.calendar_view))
                 }
                 Box {
-                    IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Filled.Sort, "Sort and view") }
+                    IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Filled.Sort, S(R.string.sort_and_view)) }
                     DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                        listOf("date" to "Date", "duration" to "Length", "name" to "Name", "size" to "Size").forEach { (k, l) ->
+                        listOf("date" to S(R.string.date), "duration" to S(R.string.length), "name" to S(R.string.name), "size" to S(R.string.size)).forEach { (k, l) ->
                             DropdownMenuItem(
                                 text = { Text(l) },
                                 trailingIcon = { if (sortBy == k) Icon(if (sortAsc) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward, null) },
@@ -261,7 +263,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
                         }
                         HorizontalDivider()
                         DropdownMenuItem(
-                            text = { Text(if (compact) "Comfortable view" else "Compact view") },
+                            text = { Text(if (compact) S(R.string.comfortable_view) else S(R.string.compact_view)) },
                             leadingIcon = { Icon(if (compact) Icons.Filled.ViewAgenda else Icons.Filled.ViewHeadline, null) },
                             onClick = { Graph.settings.setCompact(!compact); sortMenu = false },
                         )
@@ -274,9 +276,9 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Search titles, notes, transcripts, tags") },
+                placeholder = { Text(S(R.string.search_titles_notes_transcripts_tags)) },
                 leadingIcon = { Icon(Icons.Filled.Search, null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Clear") } },
+                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, S(R.string.clear)) } },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -286,7 +288,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
                 ),
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (importing) Text("Importing…", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp))
+            if (importing) Text(S(R.string.importing), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp))
         }
         Spacer(Modifier.height(10.dp))
         LazyRow(
@@ -294,15 +296,15 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val chips = buildList {
-                add(ALL to "All")
-                add(STARRED to "Starred")
+                add(ALL to S(R.string.all))
+                add(STARRED to S(R.string.starred))
                 SMART_FOLDERS.forEach { (k, l) -> if (live.any { smartMatch(k, it) }) add(k to l) }
                 if (filter.startsWith("d:")) add(filter to java.time.LocalDate.parse(filter.removePrefix("d:")).format(java.time.format.DateTimeFormatter.ofPattern("MMM d")))
                 folders.forEach { add("f:$it" to it) }
                 tags.forEach { add("t:$it" to "#$it") }
                 live.map { it.color }.filter { it > 0 }.distinct().sorted().forEach { add("c:$it" to "") }
-                if (privateCount > 0) add(PRIVATE to "Private")
-                if (trashCount > 0 || filter == TRASH) add(TRASH to "Trash ($trashCount)")
+                if (privateCount > 0) add(PRIVATE to S(R.string.private))
+                if (trashCount > 0 || filter == TRASH) add(TRASH to S(R.string.trash, trashCount))
             }
             items(chips, key = { it.first }) { (key, label) ->
                 FilterChip(
@@ -333,12 +335,12 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
         if (filter == TRASH && shown.isNotEmpty() && !selecting) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "Removed for good after 30 days",
+                    S(R.string.removed_for_good_after_30_days),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = { confirmEmpty = true }) { Text("Empty trash", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = { confirmEmpty = true }) { Text(S(R.string.empty_trash), color = MaterialTheme.colorScheme.error) }
             }
         }
 
@@ -351,15 +353,15 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
                     Spacer(Modifier.height(12.dp))
                     Text(
                         when {
-                            query.isNotBlank() -> "Nothing matches \"$query\""
-                            filter == TRASH -> "Trash is empty"
-                            filter == STARRED -> "Star recordings to find them fast"
-                            else -> "Your recordings will appear here"
+                            query.isNotBlank() -> S(R.string.nothing_matches, query)
+                            filter == TRASH -> S(R.string.trash_is_empty)
+                            filter == STARRED -> S(R.string.star_recordings_to_find_them_fast)
+                            else -> S(R.string.your_recordings_will_appear_here)
                         },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (filter == ALL && query.isBlank()) {
-                        TextButton(onClick = { importer.launch(arrayOf("audio/*")) }) { Text("Import audio files") }
+                        TextButton(onClick = { importer.launch(arrayOf("audio/*")) }) { Text(S(R.string.import_audio_files)) }
                     }
                 }
             }
@@ -403,18 +405,18 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
     if (confirmEmpty) {
         AlertDialog(
             onDismissRequest = { confirmEmpty = false },
-            title = { Text("Empty trash?") },
-            text = { Text("$trashCount recording${if (trashCount == 1) "" else "s"} will be permanently deleted.") },
-            confirmButton = { TextButton(onClick = { confirmEmpty = false; lib.emptyTrash() }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { confirmEmpty = false }) { Text("Cancel") } },
+            title = { Text(S(R.string.empty_trash_2)) },
+            text = { Text(P(R.plurals.n_recordings_deleted, trashCount)) },
+            confirmButton = { TextButton(onClick = { confirmEmpty = false; lib.emptyTrash() }) { Text(S(R.string.delete), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmEmpty = false }) { Text(S(R.string.cancel)) } },
         )
     }
     when (bulkDialog) {
-        "folder" -> TextFieldDialog("Move ${selection.size} to folder", "", confirmLabel = "Move", suggestions = folders, onDismiss = { bulkDialog = null }) { f ->
+        "folder" -> TextFieldDialog(S(R.string.move_to_folder, selection.size), "", confirmLabel = S(R.string.move), suggestions = folders, onDismiss = { bulkDialog = null }) { f ->
             lib.updateMany(selection) { it.copy(folder = f) }
             bulkDialog = null; selection = emptySet()
         }
-        "tag" -> TextFieldDialog("Tag ${selection.size} recordings", "", confirmLabel = "Add tag", suggestions = tags, onDismiss = { bulkDialog = null }) { t ->
+        "tag" -> TextFieldDialog(S(R.string.tag_recordings, selection.size), "", confirmLabel = S(R.string.add_tag), suggestions = tags, onDismiss = { bulkDialog = null }) { t ->
             val tag = t.trim().removePrefix("#").lowercase()
             if (tag.isNotBlank()) lib.updateMany(selection) { it.copy(tags = (it.tags + tag).distinct()) }
             bulkDialog = null; selection = emptySet()
@@ -436,17 +438,17 @@ private fun SelectionBar(
 ) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Cancel selection") }
+            IconButton(onClick = onClose) { Icon(Icons.Filled.Close, S(R.string.cancel_selection)) }
             Text("$count", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.width(8.dp))
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.End) {
-            IconButton(onClick = onSelectAll) { Icon(Icons.Filled.SelectAll, "Select all") }
-            IconButton(onClick = onStar) { Icon(Icons.Filled.Star, "Star") }
-            IconButton(onClick = onFolder) { Icon(Icons.Filled.Folder, "Move to folder") }
-            IconButton(onClick = onTag) { Icon(Icons.Filled.Label, "Tag") }
-            IconButton(onClick = onShare) { Icon(Icons.Filled.Share, "Share") }
-            IconButton(onClick = onPrivate) { Icon(Icons.Filled.Lock, "Private") }
-            IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, "Delete", tint = MaterialTheme.colorScheme.error) }
+            IconButton(onClick = onSelectAll) { Icon(Icons.Filled.SelectAll, S(R.string.select_all)) }
+            IconButton(onClick = onStar) { Icon(Icons.Filled.Star, S(R.string.star)) }
+            IconButton(onClick = onFolder) { Icon(Icons.Filled.Folder, S(R.string.move_to_folder_2)) }
+            IconButton(onClick = onTag) { Icon(Icons.AutoMirrored.Filled.Label, S(R.string.tag)) }
+            IconButton(onClick = onShare) { Icon(Icons.Filled.Share, S(R.string.share)) }
+            IconButton(onClick = onPrivate) { Icon(Icons.Filled.Lock, S(R.string.private)) }
+            IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, S(R.string.delete), tint = MaterialTheme.colorScheme.error) }
             }
         }
     }
@@ -506,7 +508,7 @@ private fun RecordingRow(
             if (selecting) {
                 Icon(
                     if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                    if (selected) "Selected" else "Not selected",
+                    if (selected) S(R.string.selected) else S(R.string.not_selected),
                     tint = if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(40.dp).padding(8.dp),
                 )
@@ -541,7 +543,7 @@ private fun RecordingRow(
                     }
                     if (r.segments.isNotEmpty() || r.transcript != null) {
                         Spacer(Modifier.width(8.dp))
-                        Icon(Icons.Filled.Subtitles, "Transcribed", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Filled.Subtitles, S(R.string.transcribed), tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(14.dp))
                     }
                     if (r.folder.isNotBlank()) {
                         Spacer(Modifier.width(8.dp))
@@ -573,13 +575,13 @@ private fun RecordingRow(
             }
             if (selecting) Unit
             else if (trash) {
-                IconButton(onClick = { lib.restore(r.id) }) { Icon(Icons.Filled.Restore, "Restore") }
-                IconButton(onClick = { lib.deleteForever(r.id) }) { Icon(Icons.Filled.DeleteForever, "Delete forever", tint = MaterialTheme.colorScheme.error) }
+                IconButton(onClick = { lib.restore(r.id) }) { Icon(Icons.Filled.Restore, S(R.string.restore)) }
+                IconButton(onClick = { lib.deleteForever(r.id) }) { Icon(Icons.Filled.DeleteForever, S(R.string.delete_forever), tint = MaterialTheme.colorScheme.error) }
             } else {
                 IconButton(onClick = { lib.update(r.id) { it.copy(starred = !it.starred) } }) {
                     Icon(
                         if (r.starred) Icons.Filled.Star else Icons.Filled.StarBorder,
-                        if (r.starred) "Unstar" else "Star",
+                        if (r.starred) S(R.string.unstar) else S(R.string.star),
                         tint = if (r.starred) VColors.Warn else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -616,12 +618,12 @@ private fun RowContextMenu(r: Recording, expanded: Boolean, onDismiss: () -> Uni
     val scope = rememberCoroutineScope()
     val lib = Graph.library
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        DropdownMenuItem(text = { Text("Open") }, onClick = { onDismiss(); onOpen() })
+        DropdownMenuItem(text = { Text(S(R.string.open)) }, onClick = { onDismiss(); onOpen() })
         DropdownMenuItem(
-            text = { Text(if (r.starred) "Unstar" else "Star") },
+            text = { Text(if (r.starred) S(R.string.unstar) else S(R.string.star)) },
             onClick = { onDismiss(); lib.update(r.id) { it.copy(starred = !it.starred) } },
         )
-        DropdownMenuItem(text = { Text("Share") }, onClick = {
+        DropdownMenuItem(text = { Text(S(R.string.share)) }, onClick = {
             onDismiss()
             scope.launch {
                 val i = withContext(Dispatchers.IO) { runCatching { lib.shareIntent(r) }.getOrNull() }
@@ -629,15 +631,15 @@ private fun RowContextMenu(r: Recording, expanded: Boolean, onDismiss: () -> Uni
             }
         })
         DropdownMenuItem(
-            text = { Text(if (r.isPrivate) "Remove from Private" else "Move to Private") },
+            text = { Text(if (r.isPrivate) S(R.string.remove_from_private) else S(R.string.move_to_private)) },
             onClick = { onDismiss(); lib.update(r.id) { it.copy(isPrivate = !it.isPrivate) } },
         )
         if (r.trashedAt == null) {
-            DropdownMenuItem(text = { Text("Move to trash", color = MaterialTheme.colorScheme.error) }, onClick = {
+            DropdownMenuItem(text = { Text(S(R.string.move_to_trash), color = MaterialTheme.colorScheme.error) }, onClick = {
                 onDismiss()
                 Playback.unloadIf(r.id)
                 lib.trash(r.id)
-                UndoBus.show("Moved to trash") { lib.restore(r.id) }
+                UndoBus.show(S(R.string.moved_to_trash_2)) { lib.restore(r.id) }
             })
         }
     }
@@ -654,17 +656,17 @@ private fun MonthCalendar(recs: List<Recording>, onDay: (String) -> Unit) {
     val today = java.time.LocalDate.now()
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month") }
+            IconButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, S(R.string.previous_month)) }
             Text(
                 month.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy")),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
-            IconButton(onClick = { month = month.plusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month") }
+            IconButton(onClick = { month = month.plusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, S(R.string.next_month)) }
         }
         Row {
-            listOf("M", "T", "W", "T", "F", "S", "S").forEach {
+            java.time.DayOfWeek.entries.map { it.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.getDefault()) }.forEach {
                 Text(it, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -697,7 +699,7 @@ private fun MonthCalendar(recs: List<Recording>, onDay: (String) -> Unit) {
                 }
             }
         }
-        Text("Tap a highlighted day to see its recordings.", style = MaterialTheme.typography.bodySmall,
+        Text(S(R.string.tap_a_highlighted_day_to_see), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
     }
 }

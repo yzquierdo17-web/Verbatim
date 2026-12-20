@@ -1,6 +1,8 @@
 package com.verbatim.recorder.audio
 
 import android.media.MediaRecorder
+import com.verbatim.recorder.R
+import com.verbatim.recorder.S
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -26,11 +28,14 @@ enum class AudioFormatType(val label: String, val ext: String, val mime: String,
 }
 
 @Serializable
-enum class MicSource(val label: String, val description: String, val androidSource: Int) {
-    STANDARD("Standard", "Phone's default tuning", MediaRecorder.AudioSource.MIC),
-    VOICE("Voice", "Tuned for speech, steady levels", MediaRecorder.AudioSource.VOICE_RECOGNITION),
-    ROOM("Room", "Wide pickup for groups and interviews", MediaRecorder.AudioSource.CAMCORDER),
-    RAW("Raw", "Unprocessed, for music and pro work", MediaRecorder.AudioSource.UNPROCESSED),
+enum class MicSource(private val labelRes: Int, private val descRes: Int, val androidSource: Int) {
+    STANDARD(R.string.mic_standard, R.string.mic_standard_desc, MediaRecorder.AudioSource.MIC),
+    VOICE(R.string.mic_voice, R.string.mic_voice_desc, MediaRecorder.AudioSource.VOICE_RECOGNITION),
+    ROOM(R.string.mic_room, R.string.mic_room_desc, MediaRecorder.AudioSource.CAMCORDER),
+    RAW(R.string.mic_raw, R.string.mic_raw_desc, MediaRecorder.AudioSource.UNPROCESSED);
+
+    val label: String get() = S(labelRes)
+    val description: String get() = S(descRes)
 }
 
 @Serializable
@@ -60,7 +65,7 @@ data class RecordingConfig(
         val rate = if (effectiveSampleRate % 1000 == 0) "${effectiveSampleRate / 1000} kHz"
         else "%.1f kHz".format(effectiveSampleRate / 1000f)
         val quality = if (format == AudioFormatType.WAV || format == AudioFormatType.FLAC) "16-bit" else "$bitrateKbps kbps"
-        val ch = if (channels == 2) "Stereo" else "Mono"
+        val ch = if (channels == 2) S(R.string.stereo) else S(R.string.mono)
         return "${format.label} · $rate · $quality · $ch"
     }
 
@@ -69,25 +74,28 @@ data class RecordingConfig(
     }
 }
 
-enum class Preset(val label: String, val description: String, val config: RecordingConfig) {
+enum class Preset(private val labelRes: Int, private val descRes: Int, val config: RecordingConfig) {
     MEMO(
-        "Memo", "Quick notes, small files",
+        R.string.preset_memo, R.string.preset_memo_desc,
         RecordingConfig(AudioFormatType.M4A, 44100, 1, 64, MicSource.VOICE, noiseSuppression = true),
     ),
     MEETING(
-        "Meeting", "Clear speech from around the table",
+        R.string.preset_meeting, R.string.preset_meeting_desc,
         RecordingConfig(AudioFormatType.M4A, 48000, 1, 96, MicSource.ROOM, noiseSuppression = true, autoGain = true),
     ),
     LECTURE(
-        "Lecture", "Distant speaker, hours of audio",
+        R.string.preset_lecture, R.string.preset_lecture_desc,
         RecordingConfig(AudioFormatType.OPUS, 48000, 1, 32, MicSource.VOICE, noiseSuppression = true, autoGain = true, gainDb = 6),
     ),
     INTERVIEW(
-        "Interview", "Two or more voices in stereo",
+        R.string.preset_interview, R.string.preset_interview_desc,
         RecordingConfig(AudioFormatType.M4A, 48000, 2, 160, MicSource.ROOM, noiseSuppression = true),
     ),
     MUSIC(
-        "Music", "Lossless, no processing",
+        R.string.preset_music, R.string.preset_music_desc,
         RecordingConfig(AudioFormatType.WAV, 48000, 2, 0, MicSource.RAW, noiseSuppression = false),
-    ),
+    );
+
+    val label: String get() = S(labelRes)
+    val description: String get() = S(descRes)
 }

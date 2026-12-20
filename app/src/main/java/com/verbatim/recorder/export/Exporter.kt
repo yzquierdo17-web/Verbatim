@@ -1,5 +1,7 @@
 package com.verbatim.recorder.export
 
+import com.verbatim.recorder.S
+import com.verbatim.recorder.R
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
@@ -15,12 +17,14 @@ import java.io.FileOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-enum class ExportKind(val label: String, val ext: String, val mime: String) {
-    PDF("PDF document", "pdf", "application/pdf"),
-    DOCX("Word document", "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
-    TXT("Plain text", "txt", "text/plain"),
-    MD("Markdown", "md", "text/markdown"),
-    SRT("Subtitles (SRT)", "srt", "application/x-subrip"),
+enum class ExportKind(private val labelRes: Int, val ext: String, val mime: String) {
+    PDF(R.string.export_pdf, "pdf", "application/pdf"),
+    DOCX(R.string.export_docx, "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+    TXT(R.string.export_txt, "txt", "text/plain"),
+    MD(R.string.export_md, "md", "text/markdown"),
+    SRT(R.string.export_srt, "srt", "application/x-subrip");
+
+    val label: String get() = S(labelRes)
 }
 
 /** Turns a recording's notes, summary, bookmarks and transcript into shareable documents. */
@@ -39,18 +43,18 @@ object Exporter {
         b += Block.Title(r.title)
         b += Block.Meta(listOf(formatDateTime(r.createdAt), formatDuration(r.durationMs), r.folder.takeIf { it.isNotBlank() }).filterNotNull().joinToString(" · "))
         if (r.tags.isNotEmpty()) b += Block.Meta(r.tags.joinToString("  ") { "#$it" })
-        if (r.summary.isNotEmpty()) { b += Block.Heading("Summary"); r.summary.forEach { b += Block.Bullet(it) } }
-        if (r.actionItems.isNotEmpty()) { b += Block.Heading("Action items"); r.actionItems.forEach { b += Block.Bullet("☐ $it") } }
-        if (r.notes.isNotBlank()) { b += Block.Heading("Notes"); r.notes.split("\n").filter { it.isNotBlank() }.forEach { b += Block.Para(it) } }
-        if (r.bookmarks.isNotEmpty()) { b += Block.Heading("Bookmarks"); r.bookmarks.forEachIndexed { i, m -> b += Block.Bullet("${formatDuration(m.ms)}  ${m.label.ifBlank { "Bookmark ${i + 1}" }}") } }
+        if (r.summary.isNotEmpty()) { b += Block.Heading(S(R.string.summary)); r.summary.forEach { b += Block.Bullet(it) } }
+        if (r.actionItems.isNotEmpty()) { b += Block.Heading(S(R.string.action_items)); r.actionItems.forEach { b += Block.Bullet("☐ $it") } }
+        if (r.notes.isNotBlank()) { b += Block.Heading(S(R.string.notes)); r.notes.split("\n").filter { it.isNotBlank() }.forEach { b += Block.Para(it) } }
+        if (r.bookmarks.isNotEmpty()) { b += Block.Heading(S(R.string.bookmarks)); r.bookmarks.forEachIndexed { i, m -> b += Block.Bullet("${formatDuration(m.ms)}  ${m.label.ifBlank { "Bookmark ${i + 1}" }}") } }
         if (r.segments.isNotEmpty()) {
-            b += Block.Heading("Transcript")
+            b += Block.Heading(S(R.string.transcript))
             r.segments.forEach { s ->
                 val who = if (s.speaker >= 0) r.speakerName(s.speaker) else null
                 b += Block.Para(s.text, label = "[${formatDuration(s.startMs)}]" + (who?.let { " $it:" } ?: ""))
             }
         } else if (!r.transcript.isNullOrBlank()) {
-            b += Block.Heading("Transcript")
+            b += Block.Heading(S(R.string.transcript))
             r.transcript.split("\n").filter { it.isNotBlank() }.forEach { b += Block.Para(it) }
         }
         return b
@@ -79,7 +83,7 @@ object Exporter {
     }.trim() + "\n"
 
     fun srt(r: Recording): String {
-        if (r.segments.isEmpty()) throw IllegalStateException("Transcribe the recording first to export subtitles")
+        if (r.segments.isEmpty()) throw IllegalStateException(S(R.string.transcribe_the_recording_first_to_export))
         fun ts(ms: Long) = "%02d:%02d:%02d,%03d".format(ms / 3600000, ms / 60000 % 60, ms / 1000 % 60, ms % 1000)
         return r.segments.mapIndexed { i, s ->
             val who = if (s.speaker >= 0) "${r.speakerName(s.speaker)}: " else ""

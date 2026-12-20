@@ -132,7 +132,7 @@ class Settings(context: Context) {
     fun setKeepScreenOn(v: Boolean) { _keepScreenOn.value = v; prefs.edit().putBoolean(K_SCREEN, v).apply() }
     fun setInputDevice(key: String?) { _inputDevice.value = key; prefs.edit().putString(K_INPUT, key).apply() }
 
-    fun presetLabel(): String = Preset.entries.firstOrNull { it.name == _preset.value }?.label ?: "Recording"
+    fun presetLabel(): String = Preset.entries.firstOrNull { it.name == _preset.value }?.label ?: S(R.string.recording)
 
     companion object {
         const val CUSTOM = "CUSTOM"

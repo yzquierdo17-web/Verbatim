@@ -45,9 +45,9 @@ object Transcriber {
         Build.VERSION.SDK_INT >= 33 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
 
     fun unsupportedReason(context: Context): String? = when {
-        Build.VERSION.SDK_INT < 33 -> "On-device transcription needs Android 13 or newer"
+        Build.VERSION.SDK_INT < 33 -> com.verbatim.recorder.S(com.verbatim.recorder.R.string.tx_needs_android13)
         !SpeechRecognizer.isOnDeviceRecognitionAvailable(context) ->
-            "This phone has no on-device speech model. On Pixels, open Settings › System › Languages › Speech and download your language."
+            com.verbatim.recorder.S(com.verbatim.recorder.R.string.tx_no_model)
         else -> null
     }
 

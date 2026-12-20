@@ -1,6 +1,8 @@
 package com.verbatim.recorder
 
 import android.app.Application
+import androidx.annotation.PluralsRes
+import androidx.annotation.StringRes
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import com.verbatim.recorder.data.Library
@@ -12,7 +14,16 @@ import com.verbatim.recorder.service.Finalizer
 import kotlin.concurrent.thread
 
 /** App-wide singletons (small app: no DI framework needed). */
+/** Localised string from anywhere (composables, services, workers). */
+fun S(@StringRes id: Int, vararg args: Any?): String =
+    if (args.isEmpty()) Graph.app.getString(id) else Graph.app.getString(id, *args)
+
+/** Localised plural ("1 recording" / "5 recordings"). */
+fun P(@PluralsRes id: Int, count: Int, vararg args: Any?): String =
+    Graph.app.resources.getQuantityString(id, count, *(if (args.isEmpty()) arrayOf<Any?>(count) else args))
+
 object Graph {
+    lateinit var app: Application
     lateinit var library: Library
     lateinit var settings: Settings
 }
@@ -20,18 +31,19 @@ object Graph {
 class VerbatimApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        Graph.app = this
         CrashLog.install(this)
         Graph.settings = Settings(this)
         Graph.library = Library(this)
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL_RECORDING, "Recording", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Shows while Verbatim is recording"
+            NotificationChannel(CHANNEL_RECORDING, S(R.string.recording), NotificationManager.IMPORTANCE_LOW).apply {
+                description = S(R.string.shows_while_verbatim_is_recording)
                 setShowBadge(false)
             }
         )
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL_SCHEDULED, "Scheduled recordings", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Starts scheduled recordings"
+            NotificationChannel(CHANNEL_SCHEDULED, S(R.string.scheduled_recordings), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = S(R.string.starts_scheduled_recordings)
             }
         )
         // New recordings go to Google Drive when backup is on

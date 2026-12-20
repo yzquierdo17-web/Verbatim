@@ -1,5 +1,7 @@
 package com.verbatim.recorder.insights
 
+import com.verbatim.recorder.S
+import com.verbatim.recorder.R
 import android.content.Context
 import com.google.mlkit.genai.common.DownloadCallback
 import com.google.mlkit.genai.common.FeatureStatus
@@ -31,7 +33,7 @@ object GeminiNano {
                     when (summarizer.checkFeatureStatus().get()) {
                         FeatureStatus.UNAVAILABLE -> return@runCatching null
                         FeatureStatus.DOWNLOADABLE, FeatureStatus.DOWNLOADING -> {
-                            onStatus("Downloading Gemini Nano…")
+                            onStatus(S(R.string.downloading_gemini_nano))
                             summarizer.downloadFeature(object : DownloadCallback {
                                 override fun onDownloadStarted(bytesToDownload: Long) {}
                                 override fun onDownloadProgress(totalBytesDownloaded: Long) {}
@@ -44,7 +46,7 @@ object GeminiNano {
                     val pieces = Insights.chunksForModel(text)
                     val bullets = pieces.flatMapIndexed { i, piece ->
                         if (piece.length < 420 && !conversation) return@flatMapIndexed emptyList()
-                        onStatus(if (pieces.size > 1) "Summarising part ${i + 1} of ${pieces.size}…" else "Summarising with Gemini Nano…")
+                        onStatus(if (pieces.size > 1) S(R.string.summarising_part_of, i + 1, pieces.size) else S(R.string.summarising_with_gemini_nano))
                         val result = summarizer.runInference(SummarizationRequest.builder(piece).build()).get()
                         result.summary.lines().map { it.trim().trimStart('*', '-', '•', ' ').trim() }.filter { it.isNotBlank() }
                     }

@@ -1,5 +1,7 @@
 package com.verbatim.recorder.transcribe
 
+import com.verbatim.recorder.S
+import com.verbatim.recorder.R
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.nl.languageid.LanguageIdentification
 import com.google.mlkit.nl.translate.TranslateLanguage
@@ -30,16 +32,16 @@ object TranscriptTranslator {
     }
 
     suspend fun translate(lines: List<String>, target: String, onProgress: (Float, String) -> Unit): List<String> {
-        val source = detect(lines.joinToString(" ")) ?: throw IllegalStateException("Couldn't tell what language this is in")
-        val src = TranslateLanguage.fromLanguageTag(source) ?: throw IllegalStateException("Translating from ${Locale.forLanguageTag(source).displayLanguage} isn't supported")
-        val dst = TranslateLanguage.fromLanguageTag(target) ?: throw IllegalStateException("That language isn't supported")
+        val source = detect(lines.joinToString(" ")) ?: throw IllegalStateException(S(R.string.couldn_t_tell_what_language_this))
+        val src = TranslateLanguage.fromLanguageTag(source) ?: throw IllegalStateException(S(R.string.translating_from_isn_t_supported, Locale.forLanguageTag(source).displayLanguage))
+        val dst = TranslateLanguage.fromLanguageTag(target) ?: throw IllegalStateException(S(R.string.that_language_isn_t_supported))
         if (src == dst) return lines
         val translator = Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(src).setTargetLanguage(dst).build())
         try {
-            onProgress(0f, "Downloading the language pack (first time only)…")
+            onProgress(0f, S(R.string.downloading_the_language_pack_first_time))
             translator.downloadModelIfNeeded(DownloadConditions.Builder().build()).await()
             return lines.mapIndexed { i, line ->
-                onProgress((i + 1f) / lines.size, "Translating…")
+                onProgress((i + 1f) / lines.size, S(R.string.translating))
                 if (line.isBlank()) line else translator.translate(line).await()
             }
         } finally {
@@ -47,16 +49,13 @@ object TranscriptTranslator {
         }
     }
 
-    /** Common speech-recognition languages for the transcription picker. */
-    val SPEECH_LANGUAGES = listOf(
-        "" to "Phone default",
-        "en-US" to "English (US)", "en-GB" to "English (UK)", "en-IN" to "English (India)",
-        "es-ES" to "Spanish (Spain)", "es-US" to "Spanish (US/Latin America)",
-        "fr-FR" to "French", "de-DE" to "German", "it-IT" to "Italian",
-        "pt-BR" to "Portuguese (Brazil)", "pt-PT" to "Portuguese (Portugal)",
-        "nl-NL" to "Dutch", "pl-PL" to "Polish", "sv-SE" to "Swedish", "tr-TR" to "Turkish",
-        "ru-RU" to "Russian", "uk-UA" to "Ukrainian", "ar-SA" to "Arabic", "he-IL" to "Hebrew",
-        "hi-IN" to "Hindi", "bn-IN" to "Bengali", "id-ID" to "Indonesian", "vi-VN" to "Vietnamese",
-        "th-TH" to "Thai", "ja-JP" to "Japanese", "ko-KR" to "Korean", "zh-CN" to "Chinese (Mandarin)",
+    private val SPEECH_TAGS = listOf(
+        "en-US", "en-GB", "en-IN", "es-ES", "es-US", "fr-FR", "de-DE", "it-IT", "pt-BR", "pt-PT", "nl-NL", "pl-PL",
+        "sv-SE", "tr-TR", "ru-RU", "uk-UA", "ar-SA", "he-IL", "hi-IN", "bn-IN", "id-ID", "vi-VN", "th-TH", "ja-JP", "ko-KR", "zh-CN",
     )
+
+    /** Speech-recognition languages for the picker, named in the phone's language. */
+    val SPEECH_LANGUAGES: List<Pair<String, String>>
+        get() = listOf("" to com.verbatim.recorder.S(com.verbatim.recorder.R.string.phone_default)) +
+            SPEECH_TAGS.map { t -> t to Locale.forLanguageTag(t).getDisplayName(Locale.getDefault()).replaceFirstChar { it.uppercase() } }
 }

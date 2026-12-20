@@ -55,11 +55,11 @@ class AudioCleanerTest {
         val q = QualityMeter(rate)
         var r: String? = null
         repeat(160) { r = q.add(loud, loud.size) ?: r }
-        assertTrue(r!!.startsWith("Clipping"))
+        assertEquals(QualityMeter.CLIPPING, r)
         val quiet = ShortArray(rate / 50) { (300 * sin(2 * PI * 300 * it / rate)).toInt().toShort() }
         val q2 = QualityMeter(rate)
         var r2: String? = null
         repeat(160) { r2 = q2.add(quiet, quiet.size) ?: r2 }
-        assertTrue(r2!!.startsWith("Very quiet"))
+        assertEquals(QualityMeter.QUIET, r2)
     }
 }

@@ -23,7 +23,7 @@ object AudioInputs {
 
     fun list(context: Context): List<InputOption> {
         val am = context.getSystemService(AudioManager::class.java)
-        val options = mutableListOf(InputOption(AUTO, "Phone mic", InputKind.PHONE, null))
+        val options = mutableListOf(InputOption(AUTO, S(R.string.phone_mic), InputKind.PHONE, null))
         am.getDevices(AudioManager.GET_DEVICES_INPUTS)
             .filter { it.type in supported }
             .distinctBy { key(it) }
@@ -46,9 +46,9 @@ object AudioInputs {
     }
 
     private fun label(d: AudioDeviceInfo) = when (kind(d)) {
-        InputKind.WIRED -> "Wired mic"
+        InputKind.WIRED -> S(R.string.wired_mic)
         InputKind.USB -> "USB · ${d.productName}"
         InputKind.BLUETOOTH -> "Bluetooth · ${d.productName}"
-        InputKind.PHONE -> "Phone mic"
+        InputKind.PHONE -> S(R.string.phone_mic)
     }
 }

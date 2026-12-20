@@ -1,5 +1,7 @@
 package com.verbatim.recorder.ui
 
+import com.verbatim.recorder.S
+import com.verbatim.recorder.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,14 +55,14 @@ fun SettingsScreen() {
         Modifier.widthIn(max = 720.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
     ) {
         Spacer(Modifier.height(20.dp))
-        Text("Settings", style = MaterialTheme.typography.titleLarge)
+        Text(S(R.string.settings), style = MaterialTheme.typography.titleLarge)
         if (locked) {
-            Text("Recording in progress: changes apply to the next recording.", style = MaterialTheme.typography.bodySmall, color = VColors.Warn)
+            Text(S(R.string.recording_in_progress_changes_apply_to), style = MaterialTheme.typography.bodySmall, color = VColors.Warn)
         }
 
         AppearanceSection { c -> Card(c) }
 
-        SectionLabel("Format")
+        SectionLabel(S(R.string.format))
         Card {
             val formats = AudioFormatType.entries.filter { it.encodable && (it != AudioFormatType.OPUS || android.os.Build.VERSION.SDK_INT >= 29) }
             ChipRow(formats.map { it.label.substringBefore(" ·") }, formats.indexOf(cfg.format)) { i ->
@@ -78,35 +80,35 @@ fun SettingsScreen() {
             }
             Hint(
                 when (cfg.format) {
-                    AudioFormatType.M4A -> "Plays everywhere. Best all-round choice."
-                    AudioFormatType.OPUS -> "Smallest files for speech: hours of lectures in a few MB."
-                    AudioFormatType.FLAC -> "Lossless and about 40% smaller than WAV."
-                    AudioFormatType.WAV -> "Uncompressed, studio quality. Large files."
+                    AudioFormatType.M4A -> S(R.string.plays_everywhere_best_all_round_choice)
+                    AudioFormatType.OPUS -> S(R.string.smallest_files_for_speech_hours_of)
+                    AudioFormatType.FLAC -> S(R.string.lossless_and_about_40_smaller_than)
+                    AudioFormatType.WAV -> S(R.string.uncompressed_studio_quality_large_files)
                     else -> ""
                 }
             )
             Divider()
-            Label("Sample rate")
+            Label(S(R.string.sample_rate))
             val rates = listOf(16000, 44100, 48000)
             ChipRow(listOf("16 kHz", "44.1 kHz", "48 kHz"), rates.indexOf(cfg.sampleRate)) { i -> s.updateConfig { it.copy(sampleRate = rates[i]) } }
-            if (cfg.effectiveSampleRate != cfg.sampleRate) Hint("Opus records at 48 kHz.")
+            if (cfg.effectiveSampleRate != cfg.sampleRate) Hint(S(R.string.opus_records_at_48_khz))
             Divider()
-            Label("Channels")
+            Label(S(R.string.channels))
             ChipRow(listOf("Mono", "Stereo"), cfg.channels - 1) { i -> s.updateConfig { it.copy(channels = i + 1) } }
             if (cfg.format == AudioFormatType.M4A || cfg.format == AudioFormatType.OPUS) {
                 Divider()
                 val range = if (cfg.format == AudioFormatType.OPUS) 16f..128f else 48f..320f
-                Label("Bitrate · ${cfg.bitrateKbps} kbps")
+                Label(S(R.string.bitrate_kbps, cfg.bitrateKbps))
                 Slider(
                     value = cfg.bitrateKbps.toFloat().coerceIn(range),
                     onValueChange = { v -> s.updateConfig { it.copy(bitrateKbps = (v / 8).roundToInt() * 8) } },
                     valueRange = range,
                 )
             }
-            Hint("About ${formatSize(cfg.bytesPerHour())} per hour")
+            Hint(S(R.string.about_per_hour, formatSize(cfg.bytesPerHour())))
         }
 
-        SectionLabel("Microphone")
+        SectionLabel(S(R.string.microphone))
         Card {
             MicSource.entries.forEachIndexed { i, src ->
                 if (i > 0) Divider()
@@ -123,24 +125,24 @@ fun SettingsScreen() {
             }
         }
 
-        SectionLabel("Processing")
+        SectionLabel(S(R.string.processing))
         Card {
-            SwitchRow("Noise reduction", "Cuts fans, traffic and hum", cfg.noiseSuppression) { v -> s.updateConfig { it.copy(noiseSuppression = v) } }
+            SwitchRow(S(R.string.noise_reduction), S(R.string.cuts_fans_traffic_and_hum), cfg.noiseSuppression) { v -> s.updateConfig { it.copy(noiseSuppression = v) } }
             Divider()
-            SwitchRow("Auto level", "Evens out quiet and loud voices", cfg.autoGain) { v -> s.updateConfig { it.copy(autoGain = v) } }
+            SwitchRow(S(R.string.auto_level), S(R.string.evens_out_quiet_and_loud_voices), cfg.autoGain) { v -> s.updateConfig { it.copy(autoGain = v) } }
             Divider()
-            SwitchRow("Echo cancellation", "Helps in echoey rooms", cfg.echoCancel) { v -> s.updateConfig { it.copy(echoCancel = v) } }
+            SwitchRow(S(R.string.echo_cancellation), S(R.string.helps_in_echoey_rooms), cfg.echoCancel) { v -> s.updateConfig { it.copy(echoCancel = v) } }
             Divider()
-            SwitchRow("Skip silence", "Leaves out long pauses while recording", cfg.skipSilence) { v -> s.updateConfig { it.copy(skipSilence = v) } }
+            SwitchRow(S(R.string.skip_silence), S(R.string.leaves_out_long_pauses_while_recording), cfg.skipSilence) { v -> s.updateConfig { it.copy(skipSilence = v) } }
             Divider()
-            Label("Input boost · +${cfg.gainDb} dB")
+            Label(S(R.string.input_boost_db, cfg.gainDb))
             Slider(
                 value = cfg.gainDb.toFloat(),
                 onValueChange = { v -> s.updateConfig { it.copy(gainDb = v.roundToInt()) } },
                 valueRange = 0f..18f,
                 steps = 5,
             )
-            Hint("For distant speakers. Watch the meter for CLIP.")
+            Hint(S(R.string.for_distant_speakers_watch_the_meter))
         }
 
         AiSettingsSection { c -> Card(c) }
@@ -149,21 +151,21 @@ fun SettingsScreen() {
 
         PrivacySection { c -> Card(c) }
 
-        SectionLabel("Storage & safety")
+        SectionLabel(S(R.string.storage_safety))
         Card {
-            SwitchRow("Back up to Recordings folder", "Copies every new recording to Recordings › Verbatim, so it survives even if the app is removed", autoBackup) { s.setAutoBackup(it) }
+            SwitchRow(S(R.string.back_up_to_recordings_folder), S(R.string.copies_every_new_recording_to_recordings), autoBackup) { s.setAutoBackup(it) }
             Divider()
-            SwitchRow("Keep screen on", "While recording with the app open", keepOn) { s.setKeepScreenOn(it) }
+            SwitchRow(S(R.string.keep_screen_on), S(R.string.while_recording_with_the_app_open), keepOn) { s.setKeepScreenOn(it) }
             Divider()
-            Hint("${items.count { it.trashedAt == null }} recordings · ${formatSize(storage)} used. Crashed or interrupted recordings are recovered automatically.")
+            Hint(S(R.string.recordings_used_crashed_or_interrupted_recordings, items.count { it.trashedAt == null }, formatSize(storage)))
             Divider()
             StorageRow()
         }
 
-        SectionLabel("About")
+        SectionLabel(S(R.string.about))
         Card {
-            Text("Verbatim ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyLarge)
-            Hint("No ads, no account, no tracking. Recording and transcription happen entirely on your phone.")
+            Text(S(R.string.verbatim_2, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodyLarge)
+            Hint(S(R.string.no_ads_no_account_no_tracking))
             Divider()
             AboutExtras()
         }

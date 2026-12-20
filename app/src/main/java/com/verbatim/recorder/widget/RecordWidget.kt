@@ -1,5 +1,6 @@
 package com.verbatim.recorder.widget
 
+import com.verbatim.recorder.S
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -58,10 +59,10 @@ object WidgetUpdater {
                 v.setImageViewResource(R.id.w_main, R.drawable.ic_stat_mic)
                 v.setOnClickPendingIntent(R.id.w_main, record)
                 v.setViewVisibility(R.id.w_status, View.VISIBLE)
-                v.setTextViewText(R.id.w_status, "Tap to record")
+                v.setTextViewText(R.id.w_status, S(R.string.tap_to_record))
                 v.setViewVisibility(R.id.w_chrono, View.GONE)
                 v.setChronometer(R.id.w_chrono, SystemClock.elapsedRealtime(), null, false)
-                v.setTextViewText(R.id.w_sub, Graph.settings.presetLabel() + " preset")
+                v.setTextViewText(R.id.w_sub, Graph.settings.presetLabel() + S(R.string.preset))
                 v.setViewVisibility(R.id.w_pause, View.GONE)
                 v.setViewVisibility(R.id.w_flag, View.GONE)
             }
@@ -72,7 +73,7 @@ object WidgetUpdater {
                 v.setViewVisibility(R.id.w_status, View.GONE)
                 v.setViewVisibility(R.id.w_chrono, View.VISIBLE)
                 v.setChronometer(R.id.w_chrono, SystemClock.elapsedRealtime() - st.elapsedMs, null, !paused)
-                v.setTextViewText(R.id.w_sub, if (paused) "Paused" else "Recording" + if (st.bookmarks.isNotEmpty()) " · ${st.bookmarks.size} marks" else "")
+                v.setTextViewText(R.id.w_sub, if (paused) S(R.string.paused_2) else S(R.string.recording) + if (st.bookmarks.isNotEmpty()) S(R.string.marks, st.bookmarks.size) else "")
                 v.setViewVisibility(R.id.w_pause, View.VISIBLE)
                 v.setImageViewResource(R.id.w_pause, if (paused) R.drawable.ic_stat_mic else R.drawable.ic_w_pause)
                 v.setOnClickPendingIntent(R.id.w_pause, service(context, RecorderHub.ACTION_TOGGLE_PAUSE, 2))
@@ -82,7 +83,7 @@ object WidgetUpdater {
             RecStatus.SAVING -> {
                 v.setImageViewResource(R.id.w_main, R.drawable.ic_stat_mic)
                 v.setViewVisibility(R.id.w_status, View.VISIBLE)
-                v.setTextViewText(R.id.w_status, "Saving…")
+                v.setTextViewText(R.id.w_status, S(R.string.saving_2))
                 v.setViewVisibility(R.id.w_chrono, View.GONE)
                 v.setTextViewText(R.id.w_sub, "")
                 v.setViewVisibility(R.id.w_pause, View.GONE)

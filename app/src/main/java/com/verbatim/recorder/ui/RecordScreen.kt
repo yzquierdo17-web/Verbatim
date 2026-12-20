@@ -2,6 +2,8 @@
 
 package com.verbatim.recorder.ui
 
+import com.verbatim.recorder.S
+import com.verbatim.recorder.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
@@ -52,7 +54,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
-import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Headset
@@ -109,7 +111,7 @@ fun RecordScreen(state: RecState, onStart: () -> Unit, onOpen: (String) -> Unit)
     val headerSection: @Composable ColumnScope.() -> Unit = {
             Spacer(Modifier.height(20.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Verbatim", style = MaterialTheme.typography.titleLarge)
+                Text(S(R.string.verbatim), style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.weight(1f))
                 InputPicker(enabled = !busy)
             }
@@ -125,7 +127,7 @@ fun RecordScreen(state: RecState, onStart: () -> Unit, onOpen: (String) -> Unit)
                     )
                 }
                 if (preset == Settings.CUSTOM) item {
-                    FilterChip(selected = true, onClick = {}, enabled = !busy, label = { Text("Custom") })
+                    FilterChip(selected = true, onClick = {}, enabled = !busy, label = { Text(S(R.string.custom)) })
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -141,10 +143,10 @@ fun RecordScreen(state: RecState, onStart: () -> Unit, onOpen: (String) -> Unit)
     val metersSection: @Composable ColumnScope.() -> Unit = {
             Text(
                 when (state.status) {
-                    RecStatus.IDLE -> "Ready"
-                    RecStatus.RECORDING -> "● Recording"
-                    RecStatus.PAUSED -> "Paused"
-                    RecStatus.SAVING -> "Saving… ${(state.saveProgress * 100).toInt()}%"
+                    RecStatus.IDLE -> S(R.string.ready)
+                    RecStatus.RECORDING -> S(R.string.recording_2)
+                    RecStatus.PAUSED -> S(R.string.paused_2)
+                    RecStatus.SAVING -> S(R.string.saving, (state.saveProgress * 100).toInt())
                 },
                 style = MaterialTheme.typography.labelLarge,
                 color = when (state.status) {
@@ -158,7 +160,7 @@ fun RecordScreen(state: RecState, onStart: () -> Unit, onOpen: (String) -> Unit)
                 // Keep the timer on one line even with very large system font sizes
                 style = TimerStyle.copy(fontSize = (60f / LocalDensity.current.fontScale.coerceAtLeast(1f)).sp),
                 maxLines = 1,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite; contentDescription = "Elapsed " + formatDuration(state.elapsedMs) },
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite; contentDescription = S(R.string.elapsed) + formatDuration(state.elapsedMs) },
             )
             Spacer(Modifier.height(16.dp))
             LiveWaveform(state.live, active = state.status == RecStatus.RECORDING, modifier = Modifier.fillMaxWidth().height(110.dp))
@@ -170,7 +172,7 @@ fun RecordScreen(state: RecState, onStart: () -> Unit, onOpen: (String) -> Unit)
                     Icon(Icons.Filled.Flag, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        "${state.bookmarks.size} bookmark${if (state.bookmarks.size == 1) "" else "s"} · last at ${formatDuration(state.bookmarks.last())}" +
+                        P(R.plurals.n_bookmarks, state.bookmarks.size) + " · " + S(R.string.last_at, formatDuration(state.bookmarks.last())) +
                             (state.bookmarkLabels.lastOrNull()?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.secondary,
@@ -192,7 +194,12 @@ fun RecordScreen(state: RecState, onStart: () -> Unit, onOpen: (String) -> Unit)
                     )
                 }
             }
-            state.warning?.let { w ->
+            when (state.warning) {
+            com.verbatim.recorder.audio.QualityMeter.CLIPPING -> S(R.string.quality_clipping)
+            com.verbatim.recorder.audio.QualityMeter.QUIET -> S(R.string.quality_quiet)
+            com.verbatim.recorder.audio.QualityMeter.MUFFLED -> S(R.string.quality_muffled)
+            else -> null
+        }?.let { w ->
                 Surface(shape = RoundedCornerShape(12.dp), color = VColors.Warn.copy(alpha = 0.16f), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.Warning, null, tint = VColors.Warn, modifier = Modifier.size(18.dp))
@@ -253,19 +260,19 @@ fun RecordScreen(state: RecState, onStart: () -> Unit, onOpen: (String) -> Unit)
     if (confirmDiscard) {
         AlertDialog(
             onDismissRequest = { confirmDiscard = false },
-            title = { Text("Discard this recording?") },
-            text = { Text("The audio captured so far will be deleted.") },
+            title = { Text(S(R.string.discard_this_recording)) },
+            text = { Text(S(R.string.the_audio_captured_so_far_will)) },
             confirmButton = {
                 TextButton(onClick = { confirmDiscard = false; RecorderHub.send(ctx, RecorderHub.ACTION_DISCARD) }) {
-                    Text("Discard", color = MaterialTheme.colorScheme.error)
+                    Text(S(R.string.discard), color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Keep recording") } },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(S(R.string.keep_recording)) } },
         )
     }
 }
 
-private val QUICK_LABELS = listOf("Important", "Question", "Follow up", "Idea", "Decision")
+private val QUICK_LABELS get() = listOf(S(R.string.mark_important), S(R.string.mark_question), S(R.string.mark_follow_up), S(R.string.mark_idea), S(R.string.mark_decision))
 
 /**
  * One button that morphs: a red circle (record) becomes a rounded square (stop), while
@@ -287,9 +294,9 @@ private fun RecordControls(state: RecState, onStart: () -> Unit, onDiscard: () -
     Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(96.dp)) {
         AnimatedVisibility(visible = active, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
             Row {
-                RoundIcon(Icons.Filled.Close, "Discard recording") { Haptics.perform(view, Haptics.Kind.REJECT); onDiscard() }
+                RoundIcon(Icons.Filled.Close, S(R.string.discard_recording)) { Haptics.perform(view, Haptics.Kind.REJECT); onDiscard() }
                 Spacer(Modifier.width(18.dp))
-                RoundIcon(if (paused) Icons.Filled.Mic else Icons.Filled.Pause, if (paused) "Resume" else "Pause") {
+                RoundIcon(if (paused) Icons.Filled.Mic else Icons.Filled.Pause, if (paused) S(R.string.resume) else S(R.string.pause)) {
                     Haptics.perform(view, Haptics.Kind.TICK)
                     RecorderHub.send(ctx, if (paused) RecorderHub.ACTION_RESUME else RecorderHub.ACTION_PAUSE)
                 }
@@ -302,7 +309,7 @@ private fun RecordControls(state: RecState, onStart: () -> Unit, onDiscard: () -
                 .scale(if (active && !paused) pulse else 1f)
                 .border(3.dp, if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f), CircleShape)
                 .clip(CircleShape)
-                .clickable(enabled = !saving, role = Role.Button, onClickLabel = if (active) "Stop and save" else "Start recording") {
+                .clickable(enabled = !saving, role = Role.Button, onClickLabel = if (active) S(R.string.stop_and_save) else S(R.string.start_recording)) {
                     if (active) {
                         Haptics.perform(view, Haptics.Kind.STOP)
                         RecorderHub.send(ctx, RecorderHub.ACTION_STOP)
@@ -311,7 +318,7 @@ private fun RecordControls(state: RecState, onStart: () -> Unit, onDiscard: () -
                         onStart()
                     }
                 }
-                .semantics { contentDescription = if (active) "Stop and save" else if (saving) "Saving" else "Record" },
+                .semantics { contentDescription = if (active) S(R.string.stop_and_save) else if (saving) S(R.string.saving) else S(R.string.nav_record) },
             contentAlignment = Alignment.Center,
         ) {
             if (saving) CircularProgressIndicator(Modifier.size(40.dp))
@@ -329,14 +336,14 @@ private fun RecordControls(state: RecState, onStart: () -> Unit, onDiscard: () -
                             .clip(CircleShape)
                             .combinedClickable(
                                 enabled = !paused,
-                                onClickLabel = "Add bookmark",
-                                onLongClickLabel = "Add labelled bookmark",
+                                onClickLabel = S(R.string.add_bookmark),
+                                onLongClickLabel = S(R.string.add_labelled_bookmark),
                                 onClick = { Haptics.perform(view, Haptics.Kind.MARK); RecorderHub.send(ctx, RecorderHub.ACTION_BOOKMARK) },
                                 onLongClick = { Haptics.perform(view, Haptics.Kind.TICK); labelsOpen = true },
                             ),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.Flag, "Bookmark", tint = if (paused) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.secondary)
+                            Icon(Icons.Filled.Flag, S(R.string.bookmark), tint = if (paused) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.secondary)
                         }
                     }
                     DropdownMenu(expanded = labelsOpen, onDismissRequest = { labelsOpen = false }) {
@@ -354,7 +361,7 @@ private fun RecordControls(state: RecState, onStart: () -> Unit, onDiscard: () -
     }
     if (active) {
         Text(
-            "Tap ⚑ to bookmark · hold for a label",
+            S(R.string.tap_to_bookmark_hold_for_a),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp),
@@ -388,11 +395,11 @@ private fun LastSavedCard(r: Recording, onClick: () -> Unit) {
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Saved", style = MaterialTheme.typography.labelSmall, color = VColors.Good)
+                Text(S(R.string.saved), style = MaterialTheme.typography.labelSmall, color = VColors.Good)
                 Text(r.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(formatDuration(r.durationMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

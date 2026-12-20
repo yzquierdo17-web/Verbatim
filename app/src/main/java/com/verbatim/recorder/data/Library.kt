@@ -1,5 +1,7 @@
 package com.verbatim.recorder.data
 
+import com.verbatim.recorder.S
+import com.verbatim.recorder.R
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -172,7 +174,7 @@ class Library(private val context: Context) {
             val useFmt = if (fmt == AudioFormatType.OPUS && info.rate !in com.verbatim.recorder.audio.RecordingConfig.OPUS_RATES) AudioFormatType.M4A else fmt
             val target = if (useFmt != fmt) File(dir, out.nameWithoutExtension + "." + useFmt.ext) else out
             Codec.encode(cleaned, target, info.rate, info.channels, useFmt, if (r.bitrateKbps > 0) r.bitrateKbps else 128) { onProgress(0.85f + it * 0.15f) }
-            if (!Codec.isPlayable(target)) throw IllegalStateException("Cleaned file failed validation")
+            if (!Codec.isPlayable(target)) throw IllegalStateException(S(R.string.cleaned_file_failed_validation))
             val peaksNew = PcmMath.computePeaks(cleaned, info.rate, info.channels)
             val old = file(r)
             val backup = File(undoDir, "${r.id}.${old.extension}")
@@ -199,7 +201,7 @@ class Library(private val context: Context) {
             var rate = info.rate
             val fmt = if (target == com.verbatim.recorder.audio.AudioFormatType.OPUS && rate !in com.verbatim.recorder.audio.RecordingConfig.OPUS_RATES) com.verbatim.recorder.audio.AudioFormatType.M4A else target
             Codec.encode(tmp, out, rate, info.channels, fmt, bitrateKbps)
-            if (!Codec.isPlayable(out)) throw IllegalStateException("Converted file failed validation")
+            if (!Codec.isPlayable(out)) throw IllegalStateException(S(R.string.converted_file_failed_validation))
             val old = file(r)
             update(r.id) { it.copy(fileName = out.name, format = fmt, sizeBytes = out.length(), bitrateKbps = bitrateKbps, driveFileId = null) }
             old.delete()
@@ -338,7 +340,7 @@ class Library(private val context: Context) {
         val id = "imp_" + System.currentTimeMillis()
         val dest = File(dir, "$id.$ext")
         resolver.openInputStream(uri)?.use { ins -> dest.outputStream().use { ins.copyTo(it) } }
-            ?: throw IllegalStateException("Couldn't read the file")
+            ?: throw IllegalStateException(S(R.string.couldn_t_read_the_file))
         return importFile(dest, id, name.substringBeforeLast('.'), "Imported")
     }
 
@@ -372,7 +374,7 @@ class Library(private val context: Context) {
         savePeaks(id, peaks)
         val rec = Recording(
             id = id,
-            title = title.ifBlank { "Imported audio" },
+            title = title.ifBlank { S(R.string.imported_audio) },
             fileName = dest.name,
             format = AudioFormatType.fromExtension(dest.extension),
             durationMs = durationMs,
@@ -467,7 +469,7 @@ class Library(private val context: Context) {
             Intent(Intent.ACTION_SEND_MULTIPLE).setType("audio/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
         }
         send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        return Intent.createChooser(send, if (uris.size == 1) "Share recording" else "Share ${uris.size} recordings")
+        return Intent.createChooser(send, if (uris.size == 1) S(R.string.share_recording) else S(R.string.share_recordings, uris.size))
     }
 
     fun shareIntent(r: Recording): Intent = shareIntent(listOf(r))

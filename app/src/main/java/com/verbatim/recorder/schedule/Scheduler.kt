@@ -1,5 +1,6 @@
 package com.verbatim.recorder.schedule
 
+import com.verbatim.recorder.S
 import android.app.AlarmManager
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -118,14 +119,14 @@ object Scheduler {
     }
 
     fun describe(item: ScheduledRecording): String {
-        val time = LocalTime.of(item.hour, item.minute).format(java.time.format.DateTimeFormatter.ofPattern("h:mm a"))
+        val time = LocalTime.of(item.hour, item.minute).format(java.time.format.DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT))
         val whenText = when {
-            item.days.isEmpty() -> item.date?.let { runCatching { LocalDate.parse(it).format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d")) }.getOrNull() } ?: "Once"
-            item.days.size == 7 -> "Every day"
-            item.days == setOf(1, 2, 3, 4, 5) -> "Weekdays"
-            else -> item.days.sorted().joinToString(" ") { DayOfWeek.of(it).name.take(3).lowercase().replaceFirstChar { c -> c.uppercase() } }
+            item.days.isEmpty() -> item.date?.let { runCatching { LocalDate.parse(it).format(java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d")) }.getOrNull() } ?: S(R.string.schedule_once)
+            item.days.size == 7 -> S(R.string.schedule_every_day)
+            item.days == setOf(1, 2, 3, 4, 5) -> S(R.string.schedule_weekdays)
+            else -> item.days.sorted().joinToString(" ") { DayOfWeek.of(it).getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()) }
         }
-        return "$whenText · $time · ${item.durationMin} min"
+        return "$whenText · $time · " + S(R.string.n_minutes_short, item.durationMin)
     }
 
     fun nextId(): Int = (_items.value.maxOfOrNull { it.id } ?: 0) + 1
@@ -154,14 +155,14 @@ class ScheduleReceiver : BroadcastReceiver() {
         )
         val n = NotificationCompat.Builder(context, VerbatimApp.CHANNEL_SCHEDULED)
             .setSmallIcon(R.drawable.ic_stat_mic)
-            .setContentTitle("Scheduled recording: ${item.title}")
-            .setContentText("Starting now for ${item.durationMin} min. Tap if it didn't open.")
+            .setContentTitle(S(R.string.scheduled_recording, item.title))
+            .setContentText(S(R.string.starting_now_for_min_tap_if, item.durationMin))
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
             .setContentIntent(start)
             .setFullScreenIntent(start, true)
-            .addAction(0, "Start recording", start)
+            .addAction(0, S(R.string.start_recording), start)
             .build()
         runCatching { context.getSystemService(NotificationManager::class.java).notify(NOTIFY_BASE + id, n) }
 

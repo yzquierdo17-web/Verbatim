@@ -2,6 +2,8 @@
 
 package com.verbatim.recorder.ui
 
+import com.verbatim.recorder.S
+import com.verbatim.recorder.R
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -104,9 +106,9 @@ fun Onboarding(onDone: () -> Unit) {
                 }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (step > 0) TextButton(onClick = { step-- }) { Text("Back") } else TextButton(onClick = onDone) { Text("Skip") }
+                if (step > 0) TextButton(onClick = { step-- }) { Text(S(R.string.back)) } else TextButton(onClick = onDone) { Text(S(R.string.skip)) }
                 Spacer(Modifier.weight(1f))
-                Button(onClick = { if (step < last) step++ else onDone() }) { Text(if (step < last) "Next" else "Start recording") }
+                Button(onClick = { if (step < last) step++ else onDone() }) { Text(if (step < last) S(R.string.next) else S(R.string.start_recording)) }
             }
         }
         }
@@ -131,13 +133,13 @@ private fun Feature(icon: ImageVector, title: String, body: String) {
 private fun WelcomeStep() {
     Icon(Icons.Filled.GraphicEq, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
     Spacer(Modifier.height(16.dp))
-    Text("Welcome to Verbatim", style = MaterialTheme.typography.headlineMedium)
-    Text("A recorder that never loses a word.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(S(R.string.welcome_to_verbatim), style = MaterialTheme.typography.headlineMedium)
+    Text(S(R.string.a_recorder_that_never_loses_a), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Spacer(Modifier.height(20.dp))
-    Feature(Icons.Filled.Shield, "Crash-proof", "Audio is saved every second, so a crash or dead battery never costs you a recording.")
-    Feature(Icons.Filled.Subtitles, "Searchable transcripts", "Timestamped text with speakers, made on your phone.")
-    Feature(Icons.Filled.AutoAwesome, "Summaries & answers", "Key points, action items, and answers to questions about any recording.")
-    Feature(Icons.Filled.Lock, "Private", "No account, no ads, nothing uploaded unless you turn on backup.")
+    Feature(Icons.Filled.Shield, S(R.string.crash_proof), S(R.string.audio_is_saved_every_second_so))
+    Feature(Icons.Filled.Subtitles, S(R.string.searchable_transcripts), S(R.string.timestamped_text_with_speakers_made_on))
+    Feature(Icons.Filled.AutoAwesome, S(R.string.summaries_answers), S(R.string.key_points_action_items_and_answers))
+    Feature(Icons.Filled.Lock, S(R.string.private), S(R.string.no_account_no_ads_nothing_uploaded))
 }
 
 @Composable
@@ -150,10 +152,10 @@ private fun PermissionStep() {
         res[Manifest.permission.RECORD_AUDIO]?.let { mic = it || mic }
         res[Manifest.permission.POST_NOTIFICATIONS]?.let { notif = it || notif }
     }
-    Text("Two quick permissions", style = MaterialTheme.typography.headlineMedium)
+    Text(S(R.string.two_quick_permissions), style = MaterialTheme.typography.headlineMedium)
     Spacer(Modifier.height(16.dp))
-    PermissionRow(Icons.Filled.Mic, "Microphone", "To record. Only used while you're recording.", mic)
-    PermissionRow(Icons.Filled.Notifications, "Notifications", "Shows the recording timer and Pause / Bookmark / Stop controls.", notif)
+    PermissionRow(Icons.Filled.Mic, S(R.string.microphone), S(R.string.to_record_only_used_while_you), mic)
+    PermissionRow(Icons.Filled.Notifications, S(R.string.notifications), S(R.string.shows_the_recording_timer_and_pause), notif)
     Spacer(Modifier.height(16.dp))
     if (!mic || !notif) {
         Button(onClick = {
@@ -161,9 +163,9 @@ private fun PermissionStep() {
                 add(Manifest.permission.RECORD_AUDIO)
                 if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
             }.toTypedArray())
-        }, modifier = Modifier.fillMaxWidth()) { Text("Allow") }
+        }, modifier = Modifier.fillMaxWidth()) { Text(S(R.string.allow)) }
     } else {
-        Text("All set.", color = VColors.Good)
+        Text(S(R.string.all_set), color = VColors.Good)
     }
 }
 
@@ -176,15 +178,15 @@ private fun PermissionRow(icon: ImageVector, title: String, body: String, ok: Bo
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (ok) Icon(Icons.Filled.CheckCircle, "Granted", tint = VColors.Good)
+        if (ok) Icon(Icons.Filled.CheckCircle, S(R.string.granted), tint = VColors.Good)
     }
 }
 
 @Composable
 private fun PresetStep() {
     val preset by Graph.settings.preset.collectAsStateWithLifecycle()
-    Text("What will you record most?", style = MaterialTheme.typography.headlineMedium)
-    Text("Sets quality, mic and noise reduction. Change it any time from the record screen.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(S(R.string.what_will_you_record_most), style = MaterialTheme.typography.headlineMedium)
+    Text(S(R.string.sets_quality_mic_and_noise_reduction), color = MaterialTheme.colorScheme.onSurfaceVariant)
     Spacer(Modifier.height(16.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Preset.entries.forEach { p ->
@@ -208,27 +210,27 @@ private fun TranscriptionStep() {
     val ctx = LocalContext.current
     val reason = remember { Transcriber.unsupportedReason(ctx) }
     val live by Graph.settings.liveTranscribe.collectAsStateWithLifecycle()
-    Text("Transcription", style = MaterialTheme.typography.headlineMedium)
+    Text(S(R.string.transcription), style = MaterialTheme.typography.headlineMedium)
     Spacer(Modifier.height(12.dp))
     if (reason == null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.CheckCircle, null, tint = VColors.Good)
             Spacer(Modifier.width(8.dp))
-            Text("Your phone can transcribe offline.", style = MaterialTheme.typography.bodyLarge)
+            Text(S(R.string.your_phone_can_transcribe_offline), style = MaterialTheme.typography.bodyLarge)
         }
         Spacer(Modifier.height(16.dp))
-        Text("Show live captions while recording?", style = MaterialTheme.typography.titleMedium)
+        Text(S(R.string.show_live_captions_while_recording), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = live, onClick = { Graph.settings.setLiveTranscribe(true) }, label = { Text("Yes") })
-            FilterChip(selected = !live, onClick = { Graph.settings.setLiveTranscribe(false) }, label = { Text("Not now") })
+            FilterChip(selected = live, onClick = { Graph.settings.setLiveTranscribe(true) }, label = { Text(S(R.string.yes)) })
+            FilterChip(selected = !live, onClick = { Graph.settings.setLiveTranscribe(false) }, label = { Text(S(R.string.not_now)) })
         }
     } else {
         Text(reason, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Start)
         Spacer(Modifier.height(8.dp))
-        Text("Everything else works normally, and you can transcribe later once the speech model is installed.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(S(R.string.everything_else_works_normally_and_you), color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedButton(onClick = {
             runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS)) }
-        }, modifier = Modifier.padding(top = 12.dp)) { Text("Open phone settings") }
+        }, modifier = Modifier.padding(top = 12.dp)) { Text(S(R.string.open_phone_settings)) }
     }
 }

@@ -1,5 +1,7 @@
 package com.verbatim.recorder.ui
 
+import com.verbatim.recorder.S
+import com.verbatim.recorder.R
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -77,8 +79,8 @@ fun dayLabel(ts: Long): String {
     val d = zoned(ts).toLocalDate()
     val today = LocalDate.now()
     return when {
-        d == today -> "Today"
-        d == today.minusDays(1) -> "Yesterday"
+        d == today -> S(R.string.today)
+        d == today.minusDays(1) -> S(R.string.yesterday)
         d.year == today.year -> DateTimeFormatter.ofPattern("EEEE, MMM d").format(d)
         else -> DateTimeFormatter.ofPattern("MMM d, yyyy").format(d)
     }
@@ -131,9 +133,9 @@ fun LevelMeter(level: Float, active: Boolean, modifier: Modifier = Modifier) {
         Spacer(Modifier.width(12.dp))
         Text(
             text = when {
-                !active -> "— dB"
-                clipping -> "CLIP"
-                else -> "%.0f dB".format(db.coerceAtLeast(-60f))
+                !active -> S(R.string.db)
+                clipping -> S(R.string.clip)
+                else -> S(R.string.s_0f_db).format(db.coerceAtLeast(-60f))
             },
             style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono),
             color = if (clipping) VColors.Record else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -203,7 +205,7 @@ fun SeekWaveform(
 fun TextFieldDialog(
     title: String,
     initial: String,
-    confirmLabel: String = "Save",
+    confirmLabel: String = S(R.string.save),
     suggestions: List<String> = emptyList(),
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
@@ -224,7 +226,7 @@ fun TextFieldDialog(
             }
         },
         confirmButton = { TextButton(onClick = { onConfirm(text.trim()) }) { Text(confirmLabel) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(S(R.string.cancel)) } },
     )
 }
 
@@ -268,7 +270,7 @@ fun ZoomWaveform(
     Canvas(
         modifier
             .semantics {
-                contentDescription = "Playback position"
+                contentDescription = S(R.string.playback_position)
                 stateDescription = formatDuration((progress * durationMs).toLong())
                 progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
                 setProgress { v -> seek(v.coerceIn(0f, 1f)); true }

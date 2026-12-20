@@ -1,5 +1,7 @@
 package com.verbatim.recorder.ui
 
+import com.verbatim.recorder.S
+import com.verbatim.recorder.R
 import android.view.KeyEvent
 import com.verbatim.recorder.Graph
 import com.verbatim.recorder.data.Bookmark
@@ -23,14 +25,14 @@ sealed interface UiShortcut {
 object Shortcuts {
     val ui = MutableSharedFlow<UiShortcut>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    val help = listOf(
-        "Space" to "Play / pause",
-        "R" to "Start / stop recording",
-        "P" to "Pause / resume recording",
-        "B" to "Add bookmark",
-        "← →" to "Back / forward 5 seconds",
-        "Esc" to "Close player",
-        "Ctrl + 1 / 2 / 3" to "Record, Library, Settings",
+    val help get() = listOf(
+        "Space" to S(R.string.play_pause),
+        "R" to S(R.string.start_stop_recording),
+        "P" to S(R.string.pause_resume_recording),
+        "B" to S(R.string.add_bookmark),
+        "← →" to S(R.string.back_forward_5_seconds),
+        "Esc" to S(R.string.close_player),
+        "Ctrl + 1 / 2 / 3" to S(R.string.record_library_settings),
     )
 
     fun handle(activity: MainActivity, e: KeyEvent): Boolean {
@@ -56,7 +58,7 @@ object Shortcuts {
                     val id = Playback.currentId.value ?: return false
                     val at = Playback.position()
                     Graph.library.update(id) { it.copy(bookmarks = (it.bookmarks + Bookmark(at)).sortedBy { b -> b.ms }) }
-                    UndoBus.show("Bookmark added at ${formatDuration(at)}", null)
+                    UndoBus.show(S(R.string.bookmark_added_at, formatDuration(at)), null)
                 }
             }
             e.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || e.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT -> {

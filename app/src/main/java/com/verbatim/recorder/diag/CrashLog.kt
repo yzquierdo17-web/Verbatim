@@ -1,5 +1,7 @@
 package com.verbatim.recorder.diag
 
+import com.verbatim.recorder.S
+import com.verbatim.recorder.R
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -76,6 +78,6 @@ object CrashLog {
             .putExtra(Intent.EXTRA_SUBJECT, "Verbatim problem report")
             .putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        return Intent.createChooser(send, "Send report")
+        return Intent.createChooser(send, S(R.string.send_report))
     }
 }

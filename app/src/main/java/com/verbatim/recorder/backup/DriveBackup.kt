@@ -1,5 +1,7 @@
 package com.verbatim.recorder.backup
 
+import com.verbatim.recorder.S
+import com.verbatim.recorder.R
 import android.content.Context
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -104,7 +106,7 @@ object DriveBackup {
 
     /** Resumable upload: works for multi-hour recordings on flaky connections. */
     fun upload(context: Context, r: Recording, file: File): String {
-        val token = token(context) ?: throw IllegalStateException("Google Drive access needs to be granted again in Settings")
+        val token = token(context) ?: throw IllegalStateException(S(R.string.google_drive_access_needs_to_be))
         val folder = try {
             folderId(context, token)
         } catch (e: DriveException) {
@@ -119,7 +121,7 @@ object DriveBackup {
             headers = mapOf("X-Upload-Content-Type" to r.format.mime, "X-Upload-Content-Length" to file.length().toString()),
         )
         if (start.responseCode !in 200..299) start.json()
-        val location = start.getHeaderField("Location") ?: throw IllegalStateException("Drive didn't return an upload URL")
+        val location = start.getHeaderField("Location") ?: throw IllegalStateException(S(R.string.drive_didn_t_return_an_upload))
         val put = URL(location).openConnection() as HttpURLConnection
         put.requestMethod = "PUT"
         put.doOutput = true

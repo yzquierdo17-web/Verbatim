@@ -1,5 +1,6 @@
 package com.verbatim.recorder.service
 
+import com.verbatim.recorder.S
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
@@ -110,7 +111,7 @@ class RecordingService : Service() {
             Finalizer.metaFile(m.id).delete()
             Finalizer.pcmFile(m.id).delete()
             releaseBluetooth()
-            hub.value = RecState(error = e.message ?: "Couldn't start recording")
+            hub.value = RecState(error = e.message ?: S(R.string.couldn_t_start_recording))
             StatusSync.update(this)
             finish()
             return
@@ -163,7 +164,7 @@ class RecordingService : Service() {
         partNo++
         if (partNo == 2) {
             // Name the first part now that we know there will be more than one
-            val renamed = old.copy(title = "$baseTitle · part 1")
+            val renamed = old.copy(title = S(R.string.part_1, baseTitle))
             meta = renamed
             runCatching { Finalizer.writeMeta(renamed) }
         }
@@ -237,7 +238,7 @@ class RecordingService : Service() {
             RecorderHub.activeId = null
             hub.value = RecState(
                 lastSavedId = saved.getOrNull()?.id,
-                error = hub.value.error ?: saved.exceptionOrNull()?.let { "Saving failed: ${it.message}. The raw audio is kept and will be recovered on next launch." },
+                error = hub.value.error ?: saved.exceptionOrNull()?.let { S(R.string.saving_failed_the_raw_audio_is, it.message) },
             )
             StatusSync.update(this@RecordingService)
             finish()
@@ -308,21 +309,21 @@ class RecordingService : Service() {
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(open)
         when (st.status) {
-            RecStatus.RECORDING -> b.setContentTitle(if (partNo > 1) "Recording · part $partNo" else "Recording")
+            RecStatus.RECORDING -> b.setContentTitle(if (partNo > 1) S(R.string.recording_part, partNo) else S(R.string.recording))
                 .setUsesChronometer(true)
                 .setWhen(System.currentTimeMillis() - st.elapsedMs)
                 .setShowWhen(true)
-                .addAction(0, "Pause", action(RecorderHub.ACTION_PAUSE, 1))
-                .addAction(0, "Bookmark", action(RecorderHub.ACTION_BOOKMARK, 2))
-                .addAction(0, "Stop & save", action(RecorderHub.ACTION_STOP, 3))
-            RecStatus.PAUSED -> b.setContentTitle("Paused · ${formatDuration(st.elapsedMs)}")
+                .addAction(0, S(R.string.pause), action(RecorderHub.ACTION_PAUSE, 1))
+                .addAction(0, S(R.string.bookmark), action(RecorderHub.ACTION_BOOKMARK, 2))
+                .addAction(0, S(R.string.stop_save), action(RecorderHub.ACTION_STOP, 3))
+            RecStatus.PAUSED -> b.setContentTitle(S(R.string.paused, formatDuration(st.elapsedMs)))
                 .setShowWhen(false)
-                .addAction(0, "Resume", action(RecorderHub.ACTION_RESUME, 4))
-                .addAction(0, "Stop & save", action(RecorderHub.ACTION_STOP, 3))
-            RecStatus.SAVING -> b.setContentTitle("Saving recording…").setProgress(0, 0, true).setShowWhen(false)
-            RecStatus.IDLE -> b.setContentTitle("Verbatim").setShowWhen(false)
+                .addAction(0, S(R.string.resume), action(RecorderHub.ACTION_RESUME, 4))
+                .addAction(0, S(R.string.stop_save), action(RecorderHub.ACTION_STOP, 3))
+            RecStatus.SAVING -> b.setContentTitle(S(R.string.saving_recording)).setProgress(0, 0, true).setShowWhen(false)
+            RecStatus.IDLE -> b.setContentTitle(S(R.string.verbatim)).setShowWhen(false)
         }
-        if (maxDurationMs > 0 && st.active) b.setSubText("Stops at ${formatDuration(maxDurationMs)}")
+        if (maxDurationMs > 0 && st.active) b.setSubText(S(R.string.stops_at, formatDuration(maxDurationMs)))
         return b.build()
     }
 
@@ -331,7 +332,7 @@ class RecordingService : Service() {
         // audio stays on disk and is recovered on the next launch.
         recorder?.stop()
         if (recorder != null) {
-            hub.value = RecState(error = "Recording was interrupted. It will be recovered when you reopen Verbatim.")
+            hub.value = RecState(error = S(R.string.recording_was_interrupted_it_will_be))
             RecorderHub.activeId = null
         }
         releaseBluetooth()

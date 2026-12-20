@@ -1,5 +1,7 @@
 package com.verbatim.recorder.ui
 
+import com.verbatim.recorder.S
+import com.verbatim.recorder.R
 import android.os.Build
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
@@ -32,11 +34,11 @@ object Haptics {
 }
 
 /** A message with an optional Undo action, shown as a snackbar by the root screen. */
-data class UndoEvent(val message: String, val actionLabel: String? = "Undo", val action: (() -> Unit)? = null)
+data class UndoEvent(val message: String, val actionLabel: String? = null, val action: (() -> Unit)? = null)
 
 object UndoBus {
     val events = MutableSharedFlow<UndoEvent>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-    fun show(message: String, actionLabel: String? = "Undo", action: (() -> Unit)? = null) {
+    fun show(message: String, actionLabel: String? = S(R.string.undo), action: (() -> Unit)? = null) {
         events.tryEmit(UndoEvent(message, actionLabel, action))
     }
 }
@@ -87,7 +89,7 @@ object AppLock {
         )
     }
 
-    fun unlockApp(activity: FragmentActivity) = authenticate(activity, "Unlock Verbatim") { ok -> if (ok) _locked.value = false }
+    fun unlockApp(activity: FragmentActivity) = authenticate(activity, S(R.string.unlock_verbatim)) { ok -> if (ok) _locked.value = false }
 
-    fun showPrivate(activity: FragmentActivity) = authenticate(activity, "Show private recordings") { ok -> if (ok) _privateVisible.value = true }
+    fun showPrivate(activity: FragmentActivity) = authenticate(activity, S(R.string.show_private_recordings)) { ok -> if (ok) _privateVisible.value = true }
 }

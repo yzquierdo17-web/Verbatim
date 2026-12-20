@@ -1,5 +1,7 @@
 package com.verbatim.recorder.insights
 
+import com.verbatim.recorder.S
+import com.verbatim.recorder.R
 import android.content.Context
 import com.verbatim.recorder.Graph
 import com.verbatim.recorder.data.Recording
@@ -54,7 +56,7 @@ object Processing {
         val lib = Graph.library
         val r = lib.get(id) ?: return ""
         val text = textOf(r)
-        if (text.isBlank()) throw IllegalStateException("Transcribe the recording first")
+        if (text.isBlank()) throw IllegalStateException(S(R.string.transcribe_the_recording_first))
         val conversation = r.segments.any { it.speaker >= 0 }
         val bullets = GeminiNano.summarize(context, text, conversation, onStatus)
         val res = Insights.analyze(text)

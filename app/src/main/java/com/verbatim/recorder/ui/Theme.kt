@@ -43,12 +43,12 @@ object VColors {
 
 /** Accent choices: (name, dark-theme colour, light-theme colour). */
 val ACCENTS = listOf(
-    Triple("Coral", Color(0xFFFF5A5F), Color(0xFFD93D44)),
-    Triple("Blue", Color(0xFF8AB4FF), Color(0xFF2F6BDB)),
-    Triple("Green", Color(0xFF5BD69B), Color(0xFF1E8E5A)),
-    Triple("Amber", Color(0xFFFFB547), Color(0xFFB86E00)),
-    Triple("Purple", Color(0xFFC792EA), Color(0xFF7B4FC4)),
-    Triple("Teal", Color(0xFF4DD0C8), Color(0xFF00857E)),
+    Triple("coral", Color(0xFFFF5A5F), Color(0xFFD93D44)),
+    Triple("blue", Color(0xFF8AB4FF), Color(0xFF2F6BDB)),
+    Triple("green", Color(0xFF5BD69B), Color(0xFF1E8E5A)),
+    Triple("amber", Color(0xFFFFB547), Color(0xFFB86E00)),
+    Triple("purple", Color(0xFFC792EA), Color(0xFF7B4FC4)),
+    Triple("teal", Color(0xFF4DD0C8), Color(0xFF00857E)),
 )
 
 private fun darkScheme(accent: Color) = darkColorScheme(

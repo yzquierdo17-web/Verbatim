@@ -1,5 +1,6 @@
 package com.verbatim.recorder.ui
 
+import com.verbatim.recorder.S
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -14,8 +15,8 @@ object AppShortcuts {
         runCatching {
             val list = mutableListOf(
                 ShortcutInfoCompat.Builder(context, "library")
-                    .setShortLabel("Library")
-                    .setLongLabel("Open library")
+                    .setShortLabel(S(R.string.library))
+                    .setLongLabel(S(R.string.open_library))
                     .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_launcher))
                     .setIntent(Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_OPEN_LIBRARY))
                     .setRank(1)
@@ -24,7 +25,7 @@ object AppShortcuts {
             Graph.library.items.value.filter { it.trashedAt == null && !it.isPrivate }.maxByOrNull { it.createdAt }?.let { r ->
                 list += ShortcutInfoCompat.Builder(context, "latest")
                     .setShortLabel(r.title.take(24))
-                    .setLongLabel("Play: " + r.title.take(40))
+                    .setLongLabel(S(R.string.play) + r.title.take(40))
                     .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_launcher))
                     .setIntent(
                         Intent(context, MainActivity::class.java)
