@@ -447,6 +447,7 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                                 if (isCurrent) { loopA?.let { add(it.toFloat() / duration) }; loopB?.let { add(it.toFloat() / duration) } }
                             }
                         }
+                        Ltr { Column {
                         ZoomWaveform(
                             peaks = peaks,
                             progress = if (duration > 0) pos.toFloat() / duration else 0f,
@@ -461,7 +462,7 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                             Text(formatDuration(pos), style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono))
                             Spacer(Modifier.weight(1f))
                             if (zoom > 1.05f) {
-                                Text(S(R.string.zoom_level, "%.0f".format(zoom)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary,
+                                Text(S(R.string.zoom_level, "%.0f".format(numLocale(), zoom)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary,
                                     modifier = Modifier.clickable(onClickLabel = S(R.string.reset_zoom)) { zoom = 1f }.padding(horizontal = 8.dp))
                             }
                             IconButton(onClick = { zoom = (zoom / 2).coerceAtLeast(1f) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.ZoomOut, S(R.string.zoom_out), Modifier.size(18.dp)) }
@@ -469,10 +470,12 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                             Spacer(Modifier.width(6.dp))
                             Text("-" + formatDuration((duration - pos).coerceAtLeast(0)), style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        } }
                     }
 
                     PItem.Controls -> Column(Modifier.padding(top = 10.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                        // Media transport never mirrors in right-to-left languages: time runs left to right
+                        Ltr { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                             AssistChip(
                                 onClick = { Playback.setSpeed(SPEEDS[(SPEEDS.indexOf(speed).coerceAtLeast(0) + 1) % SPEEDS.size]) },
                                 label = { Text("${speed}×".replace(".0×", "×"), style = MaterialTheme.typography.labelLarge.copy(fontFamily = Mono)) },
@@ -499,7 +502,7 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                                 label = { Text(S(R.string.mark)) },
                                 leadingIcon = { Icon(Icons.Filled.Flag, null, Modifier.size(16.dp)) },
                             )
-                        }
+                        } }
                         Spacer(Modifier.height(8.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             val chipColors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer)

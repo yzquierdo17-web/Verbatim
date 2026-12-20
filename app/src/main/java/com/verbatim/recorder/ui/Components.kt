@@ -54,26 +54,38 @@ import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.sqrt
 
+/** Number formatting for the current language, with Western digits in Arabic so times, sizes and dates match. */
+fun numLocale(): java.util.Locale = java.util.Locale.getDefault().let { if (it.language == "ar") java.util.Locale.forLanguageTag("ar-u-nu-latn") else it }
+
+/** Lays out [content] left-to-right even in Arabic: timelines, waveforms and media controls. */
+@Composable
+fun Ltr(content: @Composable () -> Unit) =
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr, content = content)
+
+/** A localized date/time pattern from a skeleton such as "EEEMMMd" (right order and words for each language). */
+fun localPattern(skeleton: String): DateTimeFormatter =
+    DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), skeleton))
+
 fun formatDuration(ms: Long, tenths: Boolean = false): String {
     val totalSec = ms / 1000
     val h = totalSec / 3600
     val m = (totalSec % 3600) / 60
     val s = totalSec % 60
-    val base = if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
+    val base = if (h > 0) "%d:%02d:%02d".format(java.util.Locale.ROOT, h, m, s) else "%02d:%02d".format(java.util.Locale.ROOT, m, s)
     return if (tenths) base + "." + ((ms % 1000) / 100) else base
 }
 
 fun formatSize(bytes: Long): String = when {
-    bytes >= 1L shl 30 -> "%.1f GB".format(bytes / (1L shl 30).toDouble())
-    bytes >= 1L shl 20 -> "%.1f MB".format(bytes / (1L shl 20).toDouble())
+    bytes >= 1L shl 30 -> "%.1f GB".format(numLocale(), bytes / (1L shl 30).toDouble())
+    bytes >= 1L shl 20 -> "%.1f MB".format(numLocale(), bytes / (1L shl 20).toDouble())
     else -> "${(bytes / 1024).coerceAtLeast(1)} KB"
 }
 
 private fun zoned(ts: Long) = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault())
 
-fun formatTime(ts: Long): String = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).format(zoned(ts))
+fun formatTime(ts: Long): String = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withDecimalStyle(java.time.format.DecimalStyle.STANDARD).format(zoned(ts))
 
-fun formatDateTime(ts: Long): String = DateTimeFormatter.ofPattern("EEE, MMM d · h:mm a").format(zoned(ts))
+fun formatDateTime(ts: Long): String = localPattern("EEEMMMd").format(zoned(ts)) + " · " + formatTime(ts)
 
 fun dayLabel(ts: Long): String {
     val d = zoned(ts).toLocalDate()
@@ -81,8 +93,8 @@ fun dayLabel(ts: Long): String {
     return when {
         d == today -> S(R.string.today)
         d == today.minusDays(1) -> S(R.string.yesterday)
-        d.year == today.year -> DateTimeFormatter.ofPattern("EEEE, MMM d").format(d)
-        else -> DateTimeFormatter.ofPattern("MMM d, yyyy").format(d)
+        d.year == today.year -> localPattern("EEEEMMMd").format(d)
+        else -> localPattern("yMMMd").format(d)
     }
 }
 
@@ -135,7 +147,7 @@ fun LevelMeter(level: Float, active: Boolean, modifier: Modifier = Modifier) {
             text = when {
                 !active -> S(R.string.db)
                 clipping -> S(R.string.clip)
-                else -> S(R.string.s_0f_db).format(db.coerceAtLeast(-60f))
+                else -> String.format(numLocale(), S(R.string.s_0f_db), db.coerceAtLeast(-60f))
             },
             style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono),
             color = if (clipping) VColors.Record else MaterialTheme.colorScheme.onSurfaceVariant,

@@ -660,7 +660,7 @@ private fun MonthCalendar(recs: List<Recording>, onDay: (String) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, S(R.string.previous_month)) }
             Text(
-                month.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy")),
+                month.format(localPattern("MMMMy")),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,

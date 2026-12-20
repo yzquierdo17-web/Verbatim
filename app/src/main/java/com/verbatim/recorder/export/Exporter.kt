@@ -84,7 +84,7 @@ object Exporter {
 
     fun srt(r: Recording): String {
         if (r.segments.isEmpty()) throw IllegalStateException(S(R.string.transcribe_the_recording_first_to_export))
-        fun ts(ms: Long) = "%02d:%02d:%02d,%03d".format(ms / 3600000, ms / 60000 % 60, ms / 1000 % 60, ms % 1000)
+        fun ts(ms: Long) = "%02d:%02d:%02d,%03d".format(java.util.Locale.ROOT, ms / 3600000, ms / 60000 % 60, ms / 1000 % 60, ms % 1000)
         return r.segments.mapIndexed { i, s ->
             val who = if (s.speaker >= 0) "${r.speakerName(s.speaker)}: " else ""
             "${i + 1}\n${ts(s.startMs)} --> ${ts(maxOf(s.endMs, s.startMs + 800))}\n$who${s.text}\n"

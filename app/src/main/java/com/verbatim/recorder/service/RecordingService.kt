@@ -87,7 +87,7 @@ class RecordingService : Service() {
         val now = System.currentTimeMillis()
         val presetLabel = Graph.settings.presetLabel()
         baseTitle = titleOverride?.takeIf { it.isNotBlank() }
-            ?: ("$presetLabel · " + DateTimeFormatter.ofPattern("MMM d, h:mm a").format(Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())))
+            ?: ("$presetLabel · " + DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), "MMMdjmm")).format(Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())))
         // Meeting mode: name it after the calendar event happening now
         val event = if (titleOverride.isNullOrBlank() && Graph.settings.calendarTitles.value) runCatching { CalendarLookup.currentEvent(this) }.getOrNull() else null
         if (event != null) baseTitle = event.title

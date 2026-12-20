@@ -63,7 +63,7 @@ data class RecordingConfig(
 
     fun summary(): String {
         val rate = if (effectiveSampleRate % 1000 == 0) "${effectiveSampleRate / 1000} kHz"
-        else "%.1f kHz".format(effectiveSampleRate / 1000f)
+        else "%.1f kHz".format(java.util.Locale.ROOT, effectiveSampleRate / 1000f)
         val quality = if (format == AudioFormatType.WAV || format == AudioFormatType.FLAC) "16-bit" else "$bitrateKbps kbps"
         val ch = if (channels == 2) S(R.string.stereo) else S(R.string.mono)
         return "${format.label} · $rate · $quality · $ch"

@@ -214,12 +214,12 @@ private fun ScheduleDialog(initial: ScheduledRecording, onDismiss: () -> Unit, o
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = {
                         TimePickerDialog(ctx, { _, h, m -> item = item.copy(hour = h, minute = m) }, item.hour, item.minute, false).show()
-                    }) { Text(LocalTime.of(item.hour, item.minute).format(DateTimeFormatter.ofPattern("h:mm a"))) }
+                    }) { Text(LocalTime.of(item.hour, item.minute).format(DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT))) }
                     if (item.days.isEmpty()) {
                         val d = item.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: LocalDate.now()
                         OutlinedButton(onClick = {
                             DatePickerDialog(ctx, { _, y, mo, day -> item = item.copy(date = LocalDate.of(y, mo + 1, day).toString()) }, d.year, d.monthValue - 1, d.dayOfMonth).show()
-                        }) { Text(d.format(DateTimeFormatter.ofPattern("EEE, MMM d"))) }
+                        }) { Text(d.format(localPattern("EEEMMMd"))) }
                     }
                 }
                 Text(S(R.string.repeat), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
@@ -243,7 +243,7 @@ private fun ScheduleDialog(initial: ScheduledRecording, onDismiss: () -> Unit, o
                 }
                 val next = Scheduler.nextTrigger(item)
                 Text(
-                    next?.let { S(R.string.next_2) + it.format(DateTimeFormatter.ofPattern("EEE, MMM d 'at' h:mm a")) } ?: S(R.string.that_time_has_already_passed),
+                    next?.let { S(R.string.next_2) + it.format(localPattern("EEEMMMdjmm")) } ?: S(R.string.that_time_has_already_passed),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (next == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 10.dp),

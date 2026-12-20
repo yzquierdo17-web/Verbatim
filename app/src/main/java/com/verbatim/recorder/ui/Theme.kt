@@ -109,10 +109,13 @@ private fun Color.compositeOver(bg: Color): Color {
 val Mono = FontFamily.Monospace
 
 private val typography = Typography().run {
+    val c = androidx.compose.ui.text.style.TextDirection.Content
     copy(
+        bodyLarge = bodyLarge.copy(textDirection = c), bodyMedium = bodyMedium.copy(textDirection = c), bodySmall = bodySmall.copy(textDirection = c),
+        titleSmall = titleSmall.copy(textDirection = c), headlineSmall = headlineSmall.copy(textDirection = c),
         displayLarge = displayLarge.copy(fontWeight = FontWeight.Light, letterSpacing = (-1).sp),
-        titleLarge = titleLarge.copy(fontWeight = FontWeight.SemiBold),
-        titleMedium = titleMedium.copy(fontWeight = FontWeight.SemiBold),
+        titleLarge = titleLarge.copy(fontWeight = FontWeight.SemiBold, textDirection = c),
+        titleMedium = titleMedium.copy(fontWeight = FontWeight.SemiBold, textDirection = c),
         labelLarge = labelLarge.copy(fontWeight = FontWeight.Medium),
     )
 }
