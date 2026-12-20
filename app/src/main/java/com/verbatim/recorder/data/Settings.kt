@@ -1,5 +1,8 @@
 package com.verbatim.recorder.data
 
+import com.verbatim.recorder.S
+import com.verbatim.recorder.R
+
 import android.content.Context
 import com.verbatim.recorder.audio.Preset
 import com.verbatim.recorder.audio.RecordingConfig

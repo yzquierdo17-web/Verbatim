@@ -2,6 +2,8 @@
 
 package com.verbatim.recorder.ui
 
+import com.verbatim.recorder.P
+
 import com.verbatim.recorder.S
 import com.verbatim.recorder.R
 import androidx.compose.animation.AnimatedVisibility

@@ -1,5 +1,8 @@
 package com.verbatim.recorder.audio
 
+import com.verbatim.recorder.S
+import com.verbatim.recorder.R
+
 import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
