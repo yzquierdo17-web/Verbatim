@@ -72,7 +72,7 @@
     <string name="clear">Limpar</string>
     <string name="importing">Importando…</string>
     <string name="all">Todas</string>
-    <string name="private">Privado</string>
+    <string name="private_label">Privado</string>
     <string name="trash">Lixeira (%1$s)</string>
     <string name="removed_for_good_after_30_days">Excluídas de vez após 30 dias</string>
     <string name="empty_trash">Esvaziar lixeira</string>

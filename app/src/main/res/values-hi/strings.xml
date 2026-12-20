@@ -72,7 +72,7 @@
     <string name="clear">मिटाएं</string>
     <string name="importing">इंपोर्ट हो रहा है…</string>
     <string name="all">सभी</string>
-    <string name="private">निजी</string>
+    <string name="private_label">निजी</string>
     <string name="trash">ट्रैश (%1$s)</string>
     <string name="removed_for_good_after_30_days">30 दिनों के बाद हमेशा के लिए हटा दी जाती हैं</string>
     <string name="empty_trash">ट्रैश खाली करें</string>

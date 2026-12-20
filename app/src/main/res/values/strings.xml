@@ -73,7 +73,7 @@
     <string name="clear">Clear</string>
     <string name="importing">Importing…</string>
     <string name="all">All</string>
-    <string name="private">Private</string>
+    <string name="private_label">Private</string>
     <string name="trash">Trash (%1$s)</string>
     <string name="removed_for_good_after_30_days">Removed for good after 30 days</string>
     <string name="empty_trash">Empty trash</string>

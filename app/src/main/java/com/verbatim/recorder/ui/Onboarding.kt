@@ -139,7 +139,7 @@ private fun WelcomeStep() {
     Feature(Icons.Filled.Shield, S(R.string.crash_proof), S(R.string.audio_is_saved_every_second_so))
     Feature(Icons.Filled.Subtitles, S(R.string.searchable_transcripts), S(R.string.timestamped_text_with_speakers_made_on))
     Feature(Icons.Filled.AutoAwesome, S(R.string.summaries_answers), S(R.string.key_points_action_items_and_answers))
-    Feature(Icons.Filled.Lock, S(R.string.private), S(R.string.no_account_no_ads_nothing_uploaded))
+    Feature(Icons.Filled.Lock, S(R.string.private_label), S(R.string.no_account_no_ads_nothing_uploaded))
 }
 
 @Composable

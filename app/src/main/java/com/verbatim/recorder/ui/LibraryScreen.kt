@@ -303,7 +303,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
                 folders.forEach { add("f:$it" to it) }
                 tags.forEach { add("t:$it" to "#$it") }
                 live.map { it.color }.filter { it > 0 }.distinct().sorted().forEach { add("c:$it" to "") }
-                if (privateCount > 0) add(PRIVATE to S(R.string.private))
+                if (privateCount > 0) add(PRIVATE to S(R.string.private_label))
                 if (trashCount > 0 || filter == TRASH) add(TRASH to S(R.string.trash, trashCount))
             }
             items(chips, key = { it.first }) { (key, label) ->
@@ -447,7 +447,7 @@ private fun SelectionBar(
             IconButton(onClick = onFolder) { Icon(Icons.Filled.Folder, S(R.string.move_to_folder_2)) }
             IconButton(onClick = onTag) { Icon(Icons.AutoMirrored.Filled.Label, S(R.string.tag)) }
             IconButton(onClick = onShare) { Icon(Icons.Filled.Share, S(R.string.share)) }
-            IconButton(onClick = onPrivate) { Icon(Icons.Filled.Lock, S(R.string.private)) }
+            IconButton(onClick = onPrivate) { Icon(Icons.Filled.Lock, S(R.string.private_label)) }
             IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, S(R.string.delete), tint = MaterialTheme.colorScheme.error) }
             }
         }

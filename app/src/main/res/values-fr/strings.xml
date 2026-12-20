@@ -72,7 +72,7 @@
     <string name="clear">Effacer</string>
     <string name="importing">Importation…</string>
     <string name="all">Tous</string>
-    <string name="private">Privé</string>
+    <string name="private_label">Privé</string>
     <string name="trash">Corbeille (%1$s)</string>
     <string name="removed_for_good_after_30_days">Supprimés définitivement après 30 jours</string>
     <string name="empty_trash">Vider la corbeille</string>

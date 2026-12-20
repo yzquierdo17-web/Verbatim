@@ -72,7 +72,7 @@
     <string name="clear">Borrar</string>
     <string name="importing">Importando…</string>
     <string name="all">Todas</string>
-    <string name="private">Privado</string>
+    <string name="private_label">Privado</string>
     <string name="trash">Papelera (%1$s)</string>
     <string name="removed_for_good_after_30_days">Se eliminan definitivamente a los 30 días</string>
     <string name="empty_trash">Vaciar papelera</string>

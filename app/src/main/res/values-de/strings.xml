@@ -72,7 +72,7 @@
     <string name="clear">Löschen</string>
     <string name="importing">Wird importiert…</string>
     <string name="all">Alle</string>
-    <string name="private">Privat</string>
+    <string name="private_label">Privat</string>
     <string name="trash">Papierkorb (%1$s)</string>
     <string name="removed_for_good_after_30_days">Wird nach 30 Tagen endgültig gelöscht</string>
     <string name="empty_trash">Papierkorb leeren</string>

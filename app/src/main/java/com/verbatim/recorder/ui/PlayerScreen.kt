@@ -417,7 +417,7 @@ fun PlayerScreen(id: String, onClose: () -> Unit, embedded: Boolean = false, two
                                 rec.title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.clickable(onClickLabel = S(R.string.rename)) { dialog = "rename" },
                             )
-                            if (rec.isPrivate) { Spacer(Modifier.width(8.dp)); Icon(Icons.Filled.Lock, S(R.string.private), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            if (rec.isPrivate) { Spacer(Modifier.width(8.dp)); Icon(Icons.Filled.Lock, S(R.string.private_label), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(

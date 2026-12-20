@@ -72,7 +72,7 @@
     <string name="clear">مسح</string>
     <string name="importing">جارٍ الاستيراد…</string>
     <string name="all">الكل</string>
-    <string name="private">الخاص</string>
+    <string name="private_label">الخاص</string>
     <string name="trash">المهملات (%1$s)</string>
     <string name="removed_for_good_after_30_days">تُحذف نهائيًا بعد 30 يومًا</string>
     <string name="empty_trash">إفراغ المهملات</string>
