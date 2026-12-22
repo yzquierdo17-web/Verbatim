@@ -488,4 +488,16 @@
     <plurals name="backing_up_n">
         <item quantity="other">%1$d 件の録音をバックアップしています</item>
     </plurals>
+    <string name="import_to_verbatim">Verbatim にインポート</string>
+    <string name="can_t_open_this_file">Verbatim でこのファイルを開けません。破損しているか、音声が含まれていない可能性があります。</string>
+    <string name="converted_from_s">%1$s から変換</string>
+    <string name="audio_formats">音声形式</string>
+    <string name="decoders_ffmpeg">WMA、Apple Lossless、AIFF、APE、AC-3、DTS、動画の音声など 100 以上の形式を開けます。FFmpeg %1$s（LGPL 2.1）を使用しています。</string>
+    <string name="decoders_basic">MP3、AAC、Opus、FLAC、WAV、AIFF、CAF、Apple Lossless を開けます。このデバイスには追加の形式が含まれていません。</string>
+    <plurals name="n_converted">
+        <item quantity="other">%1$d 件を再生できる形式に変換</item>
+    </plurals>
+    <plurals name="n_couldnt_open">
+        <item quantity="other">%1$d 件のファイルを開けませんでした</item>
+    </plurals>
 </resources>

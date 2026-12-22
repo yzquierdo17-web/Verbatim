@@ -89,7 +89,7 @@ import com.verbatim.recorder.service.RecorderHub
 import kotlinx.coroutines.delay
 
 /** One-shot request coming from a tile, shortcut, widget, schedule or notification. */
-data class LaunchRequest(val action: String, val durationMin: Int = 0, val title: String? = null, val recordingId: String? = null)
+data class LaunchRequest(val action: String, val durationMin: Int = 0, val title: String? = null, val recordingId: String? = null, val uris: List<android.net.Uri> = emptyList())
 
 class MainActivity : FragmentActivity() {
     private var request by mutableStateOf<LaunchRequest?>(null)
@@ -152,7 +152,21 @@ class MainActivity : FragmentActivity() {
     private fun Intent.toRequestInner(): LaunchRequest? = when (action) {
         ACTION_QUICK_RECORD, ACTION_OPEN_PLAYER, ACTION_OPEN_LIBRARY, ACTION_OPEN_RECORDING ->
             LaunchRequest(action!!, getIntExtra(EXTRA_DURATION_MIN, 0), getStringExtra(EXTRA_TITLE), getStringExtra(EXTRA_RECORDING_ID))
+        // "Share to Verbatim" and "Open with Verbatim" from other apps
+        Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE, Intent.ACTION_VIEW -> sharedUris().takeIf { it.isNotEmpty() }?.let { LaunchRequest(ACTION_IMPORT, uris = it) }
         else -> null
+    }
+
+    @Suppress("DEPRECATION")
+    private fun Intent.sharedUris(): List<android.net.Uri> {
+        val out = LinkedHashSet<android.net.Uri>()
+        when (action) {
+            Intent.ACTION_VIEW -> data?.let(out::add)
+            Intent.ACTION_SEND -> (getParcelableExtra<android.os.Parcelable>(Intent.EXTRA_STREAM) as? android.net.Uri)?.let(out::add)
+            Intent.ACTION_SEND_MULTIPLE -> getParcelableArrayListExtra<android.os.Parcelable>(Intent.EXTRA_STREAM)?.filterIsInstance<android.net.Uri>()?.let(out::addAll)
+        }
+        clipData?.let { c -> for (i in 0 until c.itemCount) c.getItemAt(i).uri?.let(out::add) }
+        return out.filter { it.scheme == "content" || it.scheme == "file" }
     }
 
     companion object {
@@ -160,6 +174,7 @@ class MainActivity : FragmentActivity() {
         const val ACTION_OPEN_PLAYER = "com.verbatim.recorder.OPEN_PLAYER"
         const val ACTION_OPEN_LIBRARY = "com.verbatim.recorder.OPEN_LIBRARY"
         const val ACTION_OPEN_RECORDING = "com.verbatim.recorder.OPEN_RECORDING"
+        const val ACTION_IMPORT = "com.verbatim.recorder.IMPORT"
         const val EXTRA_RECORDING_ID = "recording_id"
         const val EXTRA_DURATION_MIN = "duration_min"
         const val EXTRA_TITLE = "title"
@@ -210,6 +225,12 @@ fun VerbatimRoot(request: LaunchRequest?, onRequestConsumed: () -> Unit) {
             MainActivity.ACTION_OPEN_PLAYER -> Playback.currentId.value?.let { openId = it }
             MainActivity.ACTION_OPEN_LIBRARY -> { tab = 1; openId = null }
             MainActivity.ACTION_OPEN_RECORDING -> r.recordingId?.let { tab = 1; openId = it }
+            MainActivity.ACTION_IMPORT -> {
+                tab = 1
+                openId = null
+                // A single shared file opens straight in the player once it's in
+                Importer.import(ctx, r.uris) { recs -> if (r.uris.size == 1 && recs.size == 1) openId = recs[0].id }
+            }
         }
         onRequestConsumed()
     }

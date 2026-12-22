@@ -492,4 +492,18 @@
         <item quantity="one">%1$d रिकॉर्डिंग का बैकअप हो रहा है</item>
         <item quantity="other">%1$d रिकॉर्डिंग का बैकअप हो रहा है</item>
     </plurals>
+    <string name="import_to_verbatim">Verbatim में इंपोर्ट करें</string>
+    <string name="can_t_open_this_file">Verbatim यह फ़ाइल नहीं खोल सकता। हो सकता है यह खराब हो या इसमें ऑडियो न हो।</string>
+    <string name="converted_from_s">%1$s से बदला गया</string>
+    <string name="audio_formats">ऑडियो फ़ॉर्मैट</string>
+    <string name="decoders_ffmpeg">100 से ज़्यादा फ़ॉर्मैट खोलता है, जैसे WMA, Apple Lossless, AIFF, APE, AC-3, DTS और वीडियो की आवाज़। FFmpeg %1$s (LGPL 2.1) इस्तेमाल करता है।</string>
+    <string name="decoders_basic">MP3, AAC, Opus, FLAC, WAV, AIFF, CAF और Apple Lossless खोलता है। इस डिवाइस के लिए अतिरिक्त फ़ॉर्मैट शामिल नहीं हैं।</string>
+    <plurals name="n_converted">
+        <item quantity="one">%1$d फ़ाइल चलने लायक फ़ॉर्मैट में बदली गई</item>
+        <item quantity="other">%1$d फ़ाइलें चलने लायक फ़ॉर्मैट में बदली गईं</item>
+    </plurals>
+    <plurals name="n_couldnt_open">
+        <item quantity="one">%1$d फ़ाइल नहीं खुल सकी</item>
+        <item quantity="other">%1$d फ़ाइलें नहीं खुल सकीं</item>
+    </plurals>
 </resources>

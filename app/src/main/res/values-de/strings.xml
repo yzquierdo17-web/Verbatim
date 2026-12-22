@@ -492,4 +492,18 @@
         <item quantity="one">%1$d Aufnahme wird gesichert</item>
         <item quantity="other">%1$d Aufnahmen werden gesichert</item>
     </plurals>
+    <string name="import_to_verbatim">In Verbatim importieren</string>
+    <string name="can_t_open_this_file">Verbatim kann diese Datei nicht öffnen. Sie ist möglicherweise beschädigt oder enthält kein Audio.</string>
+    <string name="converted_from_s">umgewandelt aus %1$s</string>
+    <string name="audio_formats">Audioformate</string>
+    <string name="decoders_ffmpeg">Öffnet über 100 Formate, darunter WMA, Apple Lossless, AIFF, APE, AC-3, DTS und den Ton von Videos. Nutzt FFmpeg %1$s (LGPL 2.1).</string>
+    <string name="decoders_basic">Öffnet MP3, AAC, Opus, FLAC, WAV, AIFF, CAF und Apple Lossless. Zusätzliche Formate sind für dieses Gerät nicht enthalten.</string>
+    <plurals name="n_converted">
+        <item quantity="one">%1$d in ein abspielbares Format umgewandelt</item>
+        <item quantity="other">%1$d in ein abspielbares Format umgewandelt</item>
+    </plurals>
+    <plurals name="n_couldnt_open">
+        <item quantity="one">%1$d Datei konnte nicht geöffnet werden</item>
+        <item quantity="other">%1$d Dateien konnten nicht geöffnet werden</item>
+    </plurals>
 </resources>

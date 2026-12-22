@@ -84,3 +84,12 @@ The app only gets the `drive.file` scope: it can see the files it uploads and no
 - **Speaker labels** are an estimate from voice characteristics, best with clearly different voices.
 - **Gemini Nano** summaries need a supported phone (recent Pixels/flagships, AICore) and English; others get the offline summary.
 - **Scheduled recordings** need "Alarms & reminders" and, on Android 14+, "Full-screen notifications" permission (Settings shows a button for each). Android requires the app to come on screen to start the mic.
+
+## Audio formats
+
+Verbatim imports far more than Android plays by itself. Files the phone can't play are converted once on import (lossless sources to FLAC, others to M4A); the audio of video files is extracted the same way. You can also share files to Verbatim, or use "Open with Verbatim" in a file manager.
+
+- **Verbatim's own decoders** (Kotlin, `audio/decode/`): WAV and RF64 in every common variant (8–32-bit, float, A-law, μ-law, IMA and Microsoft ADPCM), AIFF and AIFF-C (including Apple IMA4), Core Audio (CAF) and Apple Lossless (ALAC) in M4A or CAF. Tested sample-for-sample against FFmpeg.
+- **FFmpeg** (`scripts/build-ffmpeg.sh`, audio decoders only): WMA (all versions), AC-3, E-AC-3, DTS, TrueHD, MLP, APE, WavPack, TTA, TAK, Musepack, DSD (DSF/DFF), RealAudio, AMR, GSM, MP2, ATRAC, aptX, SBC and many more, from MKV, MP4, AVI, FLV, Ogg, ASF and other containers.
+
+FFmpeg is licensed under the LGPL 2.1; this build enables no GPL or non-free components. Its source is fetched by the build script from the official FFmpeg repository (tag `n7.1`), and the app's own source and build script are in this repository so the libraries can be rebuilt and relinked.

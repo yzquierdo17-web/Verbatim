@@ -19,10 +19,20 @@ android {
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
     // One permanent key (committed on purpose: personal sideloaded app) so every new
     // build installs as an update instead of conflicting with the last one.
+    // FFmpeg's audio decoders, built by scripts/build-ffmpeg.sh (CI does this automatically)
+    ndkVersion = "27.2.12479018"
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+
     signingConfigs {
         create("verbatim") {
             storeFile = rootProject.file("keystore/verbatim.jks")

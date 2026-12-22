@@ -328,7 +328,10 @@ class Library(private val context: Context) {
     }
 
     /** Copies an audio file from another app into the library. */
-    fun importUri(uri: Uri): Recording {
+    fun importUri(uri: Uri): Recording = importUriDetailed(uri).first
+
+    /** [importUri], plus the source codec when the file had to be converted. */
+    fun importUriDetailed(uri: Uri): Pair<Recording, String?> {
         val resolver = context.contentResolver
         var name = "Imported audio"
         resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
@@ -341,19 +344,50 @@ class Library(private val context: Context) {
         val dest = File(dir, "$id.$ext")
         resolver.openInputStream(uri)?.use { ins -> dest.outputStream().use { ins.copyTo(it) } }
             ?: throw IllegalStateException(S(R.string.couldn_t_read_the_file))
-        return importFile(dest, id, name.substringBeforeLast('.'), "Imported")
+        return importFileDetailed(dest, id, name.substringBeforeLast('.'), "Imported")
     }
 
     /** Registers a file already placed in [dir] (imports and watch recordings). */
-    fun importFile(dest: File, id: String, title: String, preset: String): Recording {
+    fun importFile(dest: File, id: String, title: String, preset: String): Recording = importFileDetailed(dest, id, title, preset).first
+
+    /**
+     * Like [importFile], and reports the source codec if the file had to be converted.
+     * Files the phone can't play itself (WMA, AIFF, ALAC, APE, AC-3, ADPCM WAV...) and the
+     * audio of video files are converted once: lossless sources to FLAC, others to M4A.
+     */
+    fun importFileDetailed(original: File, id: String, title: String, preset: String): Pair<Recording, String?> {
+        var dest = original
+        var convertedFrom: String? = null
+        var bitrate = 0
         val tmpPcm = File(context.cacheDir, "import_$id.pcm")
         var durationMs = 0L
         var rate = 0
         var channels = 1
         var peaks = ByteArray(0)
         try {
-            val info = Codec.decode(dest, tmpPcm)
-            rate = info.rate; channels = info.channels
+            val d = Codec.decodeDetailed(dest, tmpPcm)
+            rate = d.rate; channels = d.channels
+            val needsConversion = when (d.engine) {
+                com.verbatim.recorder.audio.DecodeEngine.FFMPEG -> true
+                com.verbatim.recorder.audio.DecodeEngine.OWN ->
+                    com.verbatim.recorder.audio.decode.AudioDecoders.sniff(dest) != com.verbatim.recorder.audio.decode.AudioDecoders.Kind.WAV ||
+                        d.codec.contains("ADPCM")
+                com.verbatim.recorder.audio.DecodeEngine.ANDROID -> Codec.hasVideo(dest)
+            }
+            if (needsConversion && tmpPcm.length() > 0) {
+                val fmt = if (d.lossless || rate > 48_000) AudioFormatType.FLAC else AudioFormatType.M4A
+                if (fmt == AudioFormatType.M4A) bitrate = if (channels == 1) 96 else 160
+                val out = File(dir, "$id.${fmt.ext}")
+                try {
+                    Codec.encode(tmpPcm, out, rate, channels, fmt, bitrate)
+                    if (!Codec.isPlayable(out)) throw IllegalStateException(S(R.string.converted_file_failed_validation))
+                } catch (e: Exception) {
+                    out.delete(); throw e
+                }
+                if (dest != out) dest.delete()
+                dest = out
+                convertedFrom = d.codec
+            }
             durationMs = PcmMath.durationMs(tmpPcm.length(), rate, channels)
             peaks = PcmMath.computePeaks(tmpPcm, rate, channels)
         } catch (e: Exception) {
@@ -362,9 +396,10 @@ class Library(private val context: Context) {
                 mmr.setDataSource(dest.absolutePath)
                 durationMs = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
                 rate = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)?.toIntOrNull() ?: 0
+                if (durationMs <= 0) throw IllegalArgumentException()
             } catch (_: Exception) {
                 dest.delete()
-                throw IllegalArgumentException("That file isn't audio Android can play")
+                throw IllegalArgumentException(S(R.string.can_t_open_this_file), e)
             } finally {
                 mmr.release()
             }
@@ -384,9 +419,10 @@ class Library(private val context: Context) {
             channels = channels,
             preset = preset,
             titleEdited = preset == "Imported",
+            bitrateKbps = bitrate,
         )
         add(rec)
-        return rec
+        return rec to convertedFrom
     }
 
     /**

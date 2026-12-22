@@ -492,4 +492,18 @@
         <item quantity="one">Fazendo backup de %1$d gravação</item>
         <item quantity="other">Fazendo backup de %1$d gravações</item>
     </plurals>
+    <string name="import_to_verbatim">Importar para o Verbatim</string>
+    <string name="can_t_open_this_file">O Verbatim não consegue abrir este arquivo. Ele pode estar danificado ou não conter áudio.</string>
+    <string name="converted_from_s">convertido de %1$s</string>
+    <string name="audio_formats">Formatos de áudio</string>
+    <string name="decoders_ffmpeg">Abre mais de 100 formatos, incluindo WMA, Apple Lossless, AIFF, APE, AC-3, DTS e o som de vídeos. Usa o FFmpeg %1$s (LGPL 2.1).</string>
+    <string name="decoders_basic">Abre MP3, AAC, Opus, FLAC, WAV, AIFF, CAF e Apple Lossless. Formatos extras não estão incluídos para este dispositivo.</string>
+    <plurals name="n_converted">
+        <item quantity="one">%1$d convertido para um formato compatível</item>
+        <item quantity="other">%1$d convertidos para um formato compatível</item>
+    </plurals>
+    <plurals name="n_couldnt_open">
+        <item quantity="one">Não foi possível abrir %1$d arquivo</item>
+        <item quantity="other">Não foi possível abrir %1$d arquivos</item>
+    </plurals>
 </resources>

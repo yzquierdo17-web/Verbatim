@@ -167,6 +167,9 @@ fun SettingsScreen() {
             Text(S(R.string.verbatim_2, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodyLarge)
             Hint(S(R.string.no_ads_no_account_no_tracking))
             Divider()
+            Text(S(R.string.audio_formats), style = MaterialTheme.typography.bodyLarge)
+            Hint(com.verbatim.recorder.audio.decode.FfmpegDecoder.version?.let { S(R.string.decoders_ffmpeg, it) } ?: S(R.string.decoders_basic))
+            Divider()
             AboutExtras()
         }
         Spacer(Modifier.height(32.dp))

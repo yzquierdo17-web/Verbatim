@@ -508,4 +508,26 @@
         <item quantity="many">جارٍ نسخ %1$d تسجيلًا احتياطيًا</item>
         <item quantity="other">جارٍ نسخ %1$d تسجيل احتياطيًا</item>
     </plurals>
+    <string name="import_to_verbatim">استيراد إلى Verbatim</string>
+    <string name="can_t_open_this_file">لا يمكن لـ Verbatim فتح هذا الملف. ربما يكون تالفًا أو لا يحتوي على صوت.</string>
+    <string name="converted_from_s">تم التحويل من %1$s</string>
+    <string name="audio_formats">تنسيقات الصوت</string>
+    <string name="decoders_ffmpeg">يفتح أكثر من 100 تنسيق، منها WMA وApple Lossless وAIFF وAPE وAC-3 وDTS وصوت مقاطع الفيديو. يستخدم FFmpeg %1$s (LGPL 2.1).</string>
+    <string name="decoders_basic">يفتح MP3 وAAC وOpus وFLAC وWAV وAIFF وCAF وApple Lossless. التنسيقات الإضافية غير مضمّنة لهذا الجهاز.</string>
+    <plurals name="n_converted">
+        <item quantity="zero">لم يُحوَّل أي ملف</item>
+        <item quantity="one">تم تحويل ملف واحد إلى تنسيق قابل للتشغيل</item>
+        <item quantity="two">تم تحويل ملفين إلى تنسيق قابل للتشغيل</item>
+        <item quantity="few">تم تحويل %1$d ملفات إلى تنسيق قابل للتشغيل</item>
+        <item quantity="many">تم تحويل %1$d ملفًا إلى تنسيق قابل للتشغيل</item>
+        <item quantity="other">تم تحويل %1$d ملف إلى تنسيق قابل للتشغيل</item>
+    </plurals>
+    <plurals name="n_couldnt_open">
+        <item quantity="zero">لم يتعذّر فتح أي ملف</item>
+        <item quantity="one">تعذّر فتح ملف واحد</item>
+        <item quantity="two">تعذّر فتح ملفين</item>
+        <item quantity="few">تعذّر فتح %1$d ملفات</item>
+        <item quantity="many">تعذّر فتح %1$d ملفًا</item>
+        <item quantity="other">تعذّر فتح %1$d ملف</item>
+    </plurals>
 </resources>

@@ -138,7 +138,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
     var confirmEmpty by remember { mutableStateOf(false) }
     var selection by remember { mutableStateOf(setOf<String>()) }
     var bulkDialog by remember { mutableStateOf<String?>(null) }
-    var importing by remember { mutableStateOf(false) }
+    val importing = Importer.pending.collectAsStateWithLifecycle().value > 0
     val selecting = selection.isNotEmpty()
     val sortBy by Graph.settings.sortBy.collectAsStateWithLifecycle()
     val sortAsc by Graph.settings.sortAsc.collectAsStateWithLifecycle()
@@ -149,18 +149,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
     val activity = ctx as? androidx.fragment.app.FragmentActivity
 
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        importing = true
-        scope.launch {
-            var ok = 0
-            var failed = 0
-            for (u in uris) {
-                val r = withContext(Dispatchers.IO) { runCatching { lib.importUri(u) } }
-                if (r.isSuccess) ok++ else failed++
-            }
-            importing = false
-            Toast.makeText(ctx, S(R.string.imported, ok) + (if (failed > 0) " · $failed couldn't be read" else ""), Toast.LENGTH_SHORT).show()
-        }
+        Importer.import(ctx, uris)
     }
 
     BackHandler(enabled = selecting) { selection = emptySet() }
@@ -247,7 +236,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = { importer.launch(arrayOf("audio/*")) }, enabled = !importing) {
+                IconButton(onClick = { importer.launch(Importer.PICKER_TYPES) }, enabled = !importing) {
                     Icon(Icons.Filled.UploadFile, S(R.string.import_audio))
                 }
                 IconButton(onClick = { calendar = !calendar }) {
@@ -363,7 +352,7 @@ fun LibraryScreen(onOpen: (String) -> Unit, selectedId: String? = null) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (filter == ALL && query.isBlank()) {
-                        TextButton(onClick = { importer.launch(arrayOf("audio/*")) }) { Text(S(R.string.import_audio_files)) }
+                        TextButton(onClick = { importer.launch(Importer.PICKER_TYPES) }) { Text(S(R.string.import_audio_files)) }
                     }
                 }
             }

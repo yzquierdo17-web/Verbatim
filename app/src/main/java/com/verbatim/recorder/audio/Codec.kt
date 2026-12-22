@@ -4,6 +4,9 @@ import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaExtractor
+import com.verbatim.recorder.audio.decode.AudioDecoders
+import com.verbatim.recorder.audio.decode.FfmpegDecoder
+import com.verbatim.recorder.audio.decode.UnsupportedAudioException
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import java.io.BufferedInputStream
@@ -16,6 +19,12 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 data class PcmInfo(val rate: Int, val channels: Int)
+
+/** Which decoder handled a file. */
+enum class DecodeEngine { OWN, ANDROID, FFMPEG }
+
+/** A decode's output format plus what the source was. */
+data class Decoded(val rate: Int, val channels: Int, val codec: String, val lossless: Boolean, val engine: DecodeEngine)
 
 data class EditResult(
     val durationMs: Long,
@@ -48,6 +57,17 @@ object Codec {
             else -> throw IllegalArgumentException("${format.label} can't be encoded on Android")
         }
     }
+
+    /** True if the file has a video track (e.g. a phone video imported for its audio). */
+    fun hasVideo(file: File): Boolean = runCatching {
+        val ex = MediaExtractor()
+        try {
+            ex.setDataSource(file.absolutePath)
+            (0 until ex.trackCount).any { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true }
+        } finally {
+            ex.release()
+        }
+    }.getOrDefault(false)
 
     /** True if Android can open the file and finds an audio track in it. */
     fun isPlayable(file: File): Boolean = runCatching {
@@ -185,8 +205,42 @@ object Codec {
     }
 
     /** Decodes any audio file to raw 16-bit PCM. */
-    fun decode(input: File, outPcm: File, onProgress: (Float) -> Unit = {}): PcmInfo {
-        if (input.extension.equals("wav", true)) runCatching { return copyWavData(input, outPcm) }
+    fun decode(input: File, outPcm: File, onProgress: (Float) -> Unit = {}): PcmInfo =
+        decodeDetailed(input, outPcm, onProgress).let { PcmInfo(it.rate, it.channels) }
+
+    /**
+     * Tries Verbatim's own decoders for formats they know (WAV variants, AIFF, CAF, ALAC),
+     * then Android's, then FFmpeg's. Each writes [outPcm] from scratch, so a failed attempt
+     * leaves nothing behind.
+     */
+    fun decodeDetailed(input: File, outPcm: File, onProgress: (Float) -> Unit = {}): Decoded {
+        if (AudioDecoders.sniff(input) != null) {
+            try {
+                val r = BufferedOutputStream(FileOutputStream(outPcm), 256 * 1024).use { AudioDecoders.decode(input, it, onProgress) }
+                return Decoded(r.rate, r.channels, r.codec, r.lossless, DecodeEngine.OWN)
+            } catch (_: UnsupportedAudioException) {
+                // e.g. MP3-in-WAV: let Android or FFmpeg try
+            }
+        }
+        val androidError = try {
+            return decodeAndroid(input, outPcm, onProgress)
+        } catch (e: Exception) {
+            e
+        }
+        if (FfmpegDecoder.available) {
+            try {
+                val r = FfmpegDecoder.decode(input, outPcm, onProgress = onProgress)
+                return Decoded(r.rate, r.channels, r.codec, r.lossless, DecodeEngine.FFMPEG)
+            } catch (e: java.io.IOException) {
+                outPcm.delete()
+                throw IllegalArgumentException(e.message, e)
+            }
+        }
+        throw androidError
+    }
+
+    /** Android's own decoders (MediaExtractor + MediaCodec). */
+    private fun decodeAndroid(input: File, outPcm: File, onProgress: (Float) -> Unit): Decoded {
 
         val ex = MediaExtractor()
         ex.setDataSource(input.absolutePath)
@@ -264,27 +318,8 @@ object Codec {
             ex.release()
         }
         onProgress(1f)
-        return PcmInfo(rate, channels)
-    }
-
-    private fun copyWavData(wav: File, outPcm: File): PcmInfo {
-        RandomAccessFile(wav, "r").use { raf ->
-            val header = ByteArray(44)
-            raf.readFully(header)
-            val bb = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
-            require(String(header, 0, 4, Charsets.US_ASCII) == "RIFF" && bb.getShort(20).toInt() == 1 && bb.getShort(34).toInt() == 16) { "Not 16-bit PCM WAV" }
-            val channels = bb.getShort(22).toInt()
-            val rate = bb.getInt(24)
-            FileOutputStream(outPcm).use { out ->
-                val buf = ByteArray(256 * 1024)
-                while (true) {
-                    val n = raf.read(buf)
-                    if (n < 0) break
-                    out.write(buf, 0, n)
-                }
-            }
-            return PcmInfo(rate, channels)
-        }
+        if (outPcm.length() == 0L) throw IllegalArgumentException("Android decoded no audio")
+        return Decoded(rate, channels, mime.removePrefix("audio/"), mime == "audio/flac" || mime == "audio/raw", DecodeEngine.ANDROID)
     }
 
     /** Decodes [input] and writes only [ranges] (ms) as raw PCM to [outPcm]. */
