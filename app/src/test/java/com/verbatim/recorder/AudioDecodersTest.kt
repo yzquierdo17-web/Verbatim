@@ -41,8 +41,8 @@ class AudioDecodersTest {
         Case("sowt.aifc", 16000, 2, 2, "PCM 16-bit", true, 9600, "e828883d06d473e58f141e4b77b973cfdffab49f4f63ca7b525a770e520ddd11"),
         Case("surround.wav", 16000, 2, 6, "PCM 16-bit", true, 9600, "2efed9456e003eb4ed8d8fc1c9324e68dad7042ae4b9aa7bcca3e97893613eb6"),
         Case("u8.wav", 16000, 2, 2, "PCM 8-bit", false, 9600, "634e7990237cca86840b6e4f1d9a46050146e107bb33079bd584dd42892ea30e"),
-        Case("ulaw.aifc", 16000, 2, 2, "?-law", false, 9600, "0c3b6aa201f776dd84671b36fb94179d2873b66969e4995c507a3dec12a3f780"),
-        Case("ulaw.wav", 16000, 2, 2, "?-law", false, 9600, "0c3b6aa201f776dd84671b36fb94179d2873b66969e4995c507a3dec12a3f780"),
+        Case("ulaw.aifc", 16000, 2, 2, "μ-law", false, 9600, "0c3b6aa201f776dd84671b36fb94179d2873b66969e4995c507a3dec12a3f780"),
+        Case("ulaw.wav", 16000, 2, 2, "μ-law", false, 9600, "0c3b6aa201f776dd84671b36fb94179d2873b66969e4995c507a3dec12a3f780"),
     )
 
     private fun fixture(name: String): File {
