@@ -17,7 +17,9 @@ jobs:
       - name: Install NDK and CMake
         shell: bash
         run: |
+          set +o pipefail
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
+          test -d "$ANDROID_HOME/ndk/27.2.12479018"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
       # FFmpeg's audio decoders (LGPL, audio only); rebuilt only when the build script changes
       - uses: actions/cache@v4
@@ -68,7 +70,9 @@ jobs:
       - name: Install NDK and CMake
         shell: bash
         run: |
+          set +o pipefail
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
+          test -d "$ANDROID_HOME/ndk/27.2.12479018"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
       # FFmpeg's audio decoders (LGPL, audio only); rebuilt only when the build script changes
       - uses: actions/cache@v4
