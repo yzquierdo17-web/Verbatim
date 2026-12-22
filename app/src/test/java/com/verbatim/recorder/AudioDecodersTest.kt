@@ -48,7 +48,7 @@ class AudioDecodersTest {
     private fun fixture(name: String): File {
         val res = javaClass.getResourceAsStream("/decode/$name")
         assertNotNull("missing fixture $name", res)
-        return File.createTempFile("fx", "." + name.substringAfterLast('.')).apply {
+        return File.createTempFile("fixture", "." + name.substringAfterLast('.')).apply {
             deleteOnExit()
             outputStream().use { out -> res!!.use { it.copyTo(out) } }
         }
@@ -76,7 +76,7 @@ class AudioDecodersTest {
         assertEquals(AudioDecoders.Kind.MP4_ALAC, AudioDecoders.sniff(fixture("alac16.m4a")))
         assertEquals(AudioDecoders.Kind.CAF, AudioDecoders.sniff(fixture("alac24.caf")))
         assertEquals(AudioDecoders.Kind.AIFF, AudioDecoders.sniff(fixture("s24.aiff")))
-        assertEquals(null, AudioDecoders.sniff(File.createTempFile("junk", ".bin").apply { writeBytes(ByteArray(100) { it.toByte() }) }))
+        assertEquals(null, AudioDecoders.sniff(File.createTempFile("junkfile", ".bin").apply { writeBytes(ByteArray(100) { it.toByte() }) }))
     }
 
     /** Truncated and corrupted files must fail with an Exception (never hang or crash). */
@@ -92,7 +92,7 @@ class AudioDecodersTest {
             repeat(12) { k ->
                 val bytes = if (k % 2 == 0) orig.copyOf(rnd.nextInt(orig.size))
                 else orig.copyOf().also { a -> repeat(20) { a[rnd.nextInt(a.size)] = rnd.nextInt(256).toByte() } }
-                val f = File.createTempFile("bad", "." + c.file.substringAfterLast('.')).apply { deleteOnExit(); writeBytes(bytes) }
+                val f = File.createTempFile("damaged", "." + c.file.substringAfterLast('.')).apply { deleteOnExit(); writeBytes(bytes) }
                 try { AudioDecoders.decode(f, sink) } catch (_: Exception) { }
             }
         }
